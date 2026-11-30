@@ -202,7 +202,8 @@ pushes the release commit and tag with a short-lived installation token minted
 from the latter. The workflow's own token is read-only. The CodeQL job is not
 in that environment and has no write access to repository contents, so it
 cannot publish the package or push to `main`. Its token can upload code
-scanning results. The runner
-pod has no Docker or privilege, but it shares nodes with other CI jobs that
-still run privileged Docker. devops-deployments documents that accepted risk
+scanning results. Release, CodeQL, and commit linting pin their external
+actions to release commits and disable Git credential persistence at checkout.
+The runner pod has no Docker or privilege, but it shares nodes with CI jobs
+that run privileged Docker. devops-deployments documents that accepted risk
 in `devops/actions-runners-ci/README.md`.
