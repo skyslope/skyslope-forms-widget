@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import semver from 'semver';
 
 const registry = 'https://registry.npmjs.org';
 
@@ -15,6 +16,9 @@ export function prepare(_config, context) {
 }
 
 export function publish(_config, context) {
-  npm(['publish', '--tag', 'latest'], context);
+  const channel = context.nextRelease.channel || 'latest';
+  // npm rejects dist-tags that are also valid semver ranges.
+  const tag = semver.validRange(channel) ? `release-${channel}` : channel;
+  npm(['publish', '--tag', tag], context);
   return { name: 'npm package', url: 'https://www.npmjs.com/package/@skyslope/forms-widget' };
 }

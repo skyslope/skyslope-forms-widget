@@ -199,6 +199,9 @@ when they reach `main`. The release job runs in the `release` environment,
 which only `main` can use and which needs a reviewer's approval.
 Standalone semantic-release core drives versioning and tagging. The npm
 CLI installed with Node.js publishes to npm using the `NPM_TOKEN` secret.
+The default channel publishes under `latest`. Named channels get their own
+dist-tags, with a `release-` prefix for names that npm interprets as version
+ranges.
 A short-lived GitHub App installation token pushes the release commit
 and tag. The workflow's own token is read-only. The CodeQL job is not
 in that environment and has no write access to repository contents, so it
