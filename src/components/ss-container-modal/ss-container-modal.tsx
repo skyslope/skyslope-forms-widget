@@ -91,14 +91,15 @@ export class SsContainerModal {
   }
 
   render() {
+    const overrides = this.styleOverrides ?? {};
     return (
       <Host>
         {this.open ? <Fragment>
-          {this.showOverlay && <div class={'modal-overlay'} style={this.styleOverrides.modalOverlay}></div>}
-          <div class={'modal-wrapper'} style={this.styleOverrides.modalWrapper}>
+          {this.showOverlay && <div class={'modal-overlay'} style={overrides.modalOverlay}></div>}
+          <div class={'modal-wrapper'} style={overrides.modalWrapper}>
             <div class={this.shouldConstrainMaxWidth ? 'max-width-container' : ''}
-                 style={this.styleOverrides.maxWidthContainer}>
-              {this.showHeaderButtons ? <div class={'modal-header'} style={this.styleOverrides.modalHeader}>
+                 style={overrides.maxWidthContainer}>
+              {this.showHeaderButtons ? <div class={'modal-header'} style={overrides.modalHeader}>
                 <slot></slot>
                 {/*user could add their own buttons if they wanted to*/}
                 {this.isRefreshButtonEnabled && <ss-icon-button onClick={this.refreshClickedHandler}>
@@ -109,7 +110,7 @@ export class SsContainerModal {
                 </ss-icon-button>
               </div> : null}
               <div class={`modal-content ${this.roundedEdges ? 'rounded-edges' : ''}`}
-                   style={this.styleOverrides.modalContent}>
+                   style={overrides.modalContent}>
                 <ss-container-inline></ss-container-inline>
               </div>
             </div>

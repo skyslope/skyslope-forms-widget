@@ -1,15 +1,11 @@
 import { Component, Host, h } from '@stencil/core';
 
-const createRipple = event => {
-  const ripple = document.getElementsByClassName('ripple')[0];
-  // eslint-disable-next-line @stencil-community/strict-boolean-conditions
-  if (ripple) {
-    ripple.remove();
-  }
+const createRipple = (event: MouseEvent) => {
+  const button = event.currentTarget as HTMLButtonElement;
+  const ripple = button.querySelector('.ripple');
+  ripple?.remove();
 
-  const button = event.currentTarget;
-
-  const circle = document.createElement('span');
+  const circle = button.ownerDocument.createElement('span');
   const diameter = Math.max(button.clientWidth, button.clientHeight);
   const radius = diameter / 2;
 
@@ -17,6 +13,7 @@ const createRipple = event => {
   circle.style.left = `${event.offsetX - radius}px`;
   circle.style.top = `${event.offsetY - radius}px`;
   circle.classList.add('ripple');
+  circle.addEventListener('animationend', () => circle.remove(), { once: true });
 
   button.appendChild(circle);
 };
@@ -27,7 +24,7 @@ const createRipple = event => {
   shadow: true,
 })
 export class SsIconButton {
-  private onClickHandler(e) {
+  private onClickHandler(e: MouseEvent) {
     createRipple(e);
   }
 
