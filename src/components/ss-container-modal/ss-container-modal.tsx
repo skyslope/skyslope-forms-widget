@@ -1,5 +1,7 @@
 import {Component, Host, h, Prop, Fragment, Event, EventEmitter} from '@stencil/core';
 
+const EMPTY_OVERRIDES: NonNullable<SsContainerModal['styleOverrides']> = Object.freeze({});
+
 const CloseSvg = () => <svg xmlns='http://www.w3.org/2000/svg' height='24' viewBox='0 96 960 960' width='24'>
   <path
     d='M256 842.153 213.847 800l224-224-224-224L256 309.847l224 224 224-224L746.153 352l-224 224 224 224L704 842.153l-224-224-224 224Z'/>
@@ -90,8 +92,12 @@ export class SsContainerModal {
     window.skyslope.widget.reload();
   }
 
+  private get resolvedStyleOverrides() {
+    return this.styleOverrides ?? EMPTY_OVERRIDES;
+  }
+
   render() {
-    const overrides = this.styleOverrides ?? {};
+    const overrides = this.resolvedStyleOverrides;
     return (
       <Host>
         {this.open ? <Fragment>

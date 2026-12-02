@@ -22,4 +22,23 @@ describe('ss-container-modal style overrides', () => {
     expect(shadow.querySelector('.modal-wrapper .max-width-container .modal-header')).not.toBeNull();
     expect(shadow.querySelector<HTMLElement>('.modal-content').style.color).toBe('');
   });
+
+  it('shares the same frozen fallback across nullish renders', async () => {
+    const page = await newSpecPage({
+      components: [SsContainerModal],
+      html: '<ss-container-modal></ss-container-modal>',
+    });
+    const modal = page.root as HTMLSsContainerModalElement;
+    const instance: SsContainerModal = page.rootInstance;
+
+    modal.styleOverrides = null;
+    await page.waitForChanges();
+    const fallback = instance['resolvedStyleOverrides'];
+
+    modal.styleOverrides = undefined;
+    await page.waitForChanges();
+
+    expect(instance['resolvedStyleOverrides']).toBe(fallback);
+    expect(Object.isFrozen(fallback)).toBe(true);
+  });
 });
