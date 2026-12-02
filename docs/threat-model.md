@@ -202,7 +202,7 @@ pushes the release commit and tag with a short-lived installation token minted
 from the latter. The workflow's own token is read-only. The CodeQL job is not
 in that environment and has no write access to repository contents, so it
 cannot publish the package or push to `main`. Its token can upload code
-scanning results. Release, CodeQL, and commit linting pin their external
+scanning results. Release, CodeQL, and `commitlint` pin their external
 actions to immutable commit SHAs (matching upstream release tags) and
 disable Git credential persistence at checkout.
 The runner pod has no Docker or privilege, but it shares nodes with CI jobs
