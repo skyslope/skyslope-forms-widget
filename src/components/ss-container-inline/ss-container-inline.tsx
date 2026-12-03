@@ -589,12 +589,12 @@ export class SsContainerInline {
   // The user signed out inside Forms or DigiSign, which already dropped its session. Stop renewing
   // and hand out no more tokens (a later token ask is refused until the cookie wall starts a new
   // sign-in), and leave the frame where it is: a reload would sign the user straight back in.
-  private handleSignedOut(): void {
+  private handleSignedOut(app: FrameApp): void {
     if (!this.tokenMode) return;
     this.endTokenSession();
     this.adoptionBlocked = true;
-    // What loads next is the host's call.
-    if (this.tokenOnly) void this.swapFrame();
+    // What loads next is the host's call. DigiSign drops only its own session, not the Forms one.
+    if (this.tokenOnly) void (app === 'digisign' ? this.dropFormsSession() : this.swapFrame());
     this.authError.emit({ reason: 'signed-out' });
   }
 
@@ -667,7 +667,7 @@ export class SsContainerInline {
         break;
       case FORMS_SIGNED_OUT:
       case DIGISIGN_SIGNED_OUT:
-        this.handleSignedOut();
+        this.handleSignedOut(app);
         break;
       case DIGISIGN_AUTH_REQUIRED:
         void this.handleDigisignAuthRequired();

@@ -782,6 +782,34 @@ describe("authMode 'token': sign-out inside the frame and DigiSign", () => {
     expect(getToken).toHaveBeenCalledTimes(1);
   });
 
+  it('a sign-out inside DigiSign loads Forms hidden with #forms-clear=1, then blanks the frame', async () => {
+    const getToken = jest.fn(() => 'token-a');
+    const { component, frame, frames, emitted } = mount(getToken);
+    component.componentDidLoad();
+    await settle();
+    const page = frame();
+    component.handleMessage(message(page, { status: 'digisign-auth-required' }, DIGISIGN_ORIGIN));
+    await settle();
+    component.handleMessage(message(page, { status: 'digisign-signed-out' }, DIGISIGN_ORIGIN));
+    await settle();
+    expect(emitted).toEqual([{ reason: 'signed-out' }]);
+    expect(frames).toHaveLength(1);
+    expect(page.loads).toHaveLength(2);
+    expectFormsClearLoad(page.loads[1]);
+    expect(component.frameHidden).toBe(true);
+    // The cleared page asks for a token; that must not start another load.
+    component.handleMessage(message(page, { status: 'forms-auth-failed' }));
+    await settle();
+    expect(page.loads).toHaveLength(2);
+    page.fireLoad();
+    await settle();
+    expect(frames).toHaveLength(2);
+    expect(frame().loads).toEqual([]);
+    expect(component.frameHidden).toBe(false);
+    expect(getToken).toHaveBeenCalledTimes(2);
+    expect(emitted).toEqual([{ reason: 'signed-out' }]);
+  });
+
   it('answers digisign-auth-required with a host token at the DigiSign origin', async () => {
     const getToken = jest.fn().mockReturnValueOnce('token-a').mockReturnValue('token-a2');
     const { component, frame } = mount(getToken);
