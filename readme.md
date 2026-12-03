@@ -371,7 +371,7 @@ sees a "third-party cookies are disabled" message instead of Forms.
 To support them, pass a `getToken` callback that returns a SkySlope access token for the signed-in
 user. It may return the token or a promise of it, and should return `null` when there is no
 signed-in user. The widget calls it only when it needs a token, so browsers where the normal
-sign-in works never call it.
+sign-in works never call it, unless you set `authMode: 'token'` (see below).
 
 ```javascript
 window.skyslope.widget.initialize({
@@ -394,14 +394,51 @@ users, call `clearToken()` (see below).
 
 No new Content-Security-Policy or Referrer-Policy settings are needed on your page.
 
+### Choose how Forms signs in (`authMode`)
+
+- `'auto'` (the default): Forms signs in from the SkySlope login cookie when the browser allows it,
+  and asks `getToken` only when that fails.
+- `'token'`: Forms signs in only with the token from `getToken`, in every browser, and never from
+  the cookie. Use it if your users can switch accounts in your app within one browser: the cookie
+  belongs to whoever last signed in to SkySlope there, so in `'auto'` the widget can open as the
+  previous user.
+
+```javascript
+window.skyslope.widget.initialize({
+  authMode: 'token',
+  getToken: async () => await myApp.getSkySlopeAccessToken(), // the current user's token, or null
+});
+```
+
+In `'token'` mode:
+
+- `getToken` is required. The widget stays blank until it returns a token, and asks for a fresh
+  one on every load, including `reload()` and `navigateTo()`.
+- With no token (`getToken` missing, returning `null`, throwing or timing out), the widget stays
+  blank and raises `authError`. It never falls back to the cookie. `reload()` tries again.
+- When Forms needs a new token mid-session, the widget asks `getToken` and reloads. If Forms
+  refuses that token too, the widget goes blank and raises `iframe-auth-failed`.
+- Signing out inside the widget signs the user out of the widget only, not out of SkySlope
+  elsewhere in the browser. The widget goes blank and raises `signed-out`.
+
+The first `initialize()` on the page sets the mode until the page reloads. A later `initialize()`
+that leaves `authMode` out keeps it, even after the widget closes. A later call that asks for
+another mode is ignored, with a console warning, and so is an unknown value, which counts as
+`'auto'`. Set it in your first `initialize()`, before the widget mounts.
+
 ### Signing out or switching users
 
 The Forms session can outlast your own sign-out, even across a reload of your page. On sign-out or
 a user switch, call `await window.skyslope.widget.clearToken()` while the widget is still mounted.
-It ends the Forms session and reloads Forms without the old user.
+It ends the session Forms built from your tokens and reloads Forms without the old user.
 
-Order matters: sign the user out of your app (or switch to the new user) first, so that
-`getToken` returns `null` (or the new user's token) by the time you call `clearToken()`. If it
+`clearToken()` alone does not end a SkySlope cookie login. In `'auto'` mode, a browser that allows
+third-party cookies can sign Forms straight back in from the cookie, as whoever last signed in to
+SkySlope there. If your users switch accounts in one browser, use `authMode: 'token'`, where
+`clearToken()` loads the new user's token into a fresh frame.
+
+Order matters: switch to the new user (or sign the user out of your app) first, then make sure
+`getToken` returns the new user's token (or `null`), then call `clearToken()`. If it
 still returns the old user's token, that user is signed straight back in. After a sign-out the
 widget raises an `authError` (`iframe-auth-failed`), which you can ignore.
 
@@ -424,7 +461,10 @@ a second open in Safari.
 
 ```javascript
 function openForms() {
-  window.skyslope.widget.initialize({ getToken: myApp.getSkySlopeAccessToken });
+  window.skyslope.widget.initialize({
+    authMode: 'token', // if you use it; a later call that leaves it out keeps it
+    getToken: myApp.getSkySlopeAccessToken,
+  });
   window.skyslope.widget.openModal();
 }
 ```
