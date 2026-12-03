@@ -847,10 +847,10 @@ export class SsContainerInline {
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.stopTokenModeListener = onTokenModeStart(this.startTokenOnly);
     if (!this.hasLoaded) return;
-    // The page may have moved to token mode while this container was detached.
-    if (readAuthModeAtLoad() === 'token') this.tokenOnly = true;
     // A reattached frame lost its page when it left the document.
     if (this.tokenOnly) void this.loadWithToken();
+    // The page moved to token mode while this was detached; its frame still has the cookie src.
+    else if (readAuthModeAtLoad() === 'token') this.startTokenOnly();
   }
 
   disconnectedCallback() {

@@ -808,6 +808,21 @@ describe('the page authMode across initialize() calls', () => {
     component.disconnectedCallback();
   });
 
+  it('a reattach after the page moved to token mode swaps out the cookie frame, and blanks it with no token', async () => {
+    const { component, frames, emitted } = mount(() => null, undefined);
+    component.connectedCallback();
+    component.componentDidLoad();
+    component.disconnectedCallback();
+    (window as any).skyslope.widget.initialize({ getToken: () => null, authMode: 'token' });
+    component.connectedCallback();
+    await settle();
+    expect(frames).toHaveLength(2);
+    expect(component.render().$children$[0].$attrs$.src).toBeUndefined();
+    expect(emitted).toEqual([{ reason: 'iframe-auth-failed' }]);
+    expectNoTokenlessLoad(frames);
+    component.disconnectedCallback();
+  });
+
   it("an 'auto' page that never asks for 'token' sees no change across initialize() calls", async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
