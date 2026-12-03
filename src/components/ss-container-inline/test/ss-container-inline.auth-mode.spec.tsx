@@ -862,7 +862,7 @@ describe('the page authMode across initialize() calls', () => {
     const { component } = mount(() => 'token', 'cookie');
     expect(pageMode()).toBe('token');
     expect(error).toHaveBeenCalledTimes(1);
-    expect(error.mock.calls[0][0]).toContain("'token' or 'auto'");
+    expect(error.mock.calls[0][0]).toContain("'token' or 'auto', got 'cookie'; using 'token'.");
     expect(component.render().$children$[0].$attrs$.src).toBeUndefined();
   });
 
@@ -871,7 +871,7 @@ describe('the page authMode across initialize() calls', () => {
     const { component } = mount(null, 'cookie');
     expect(pageMode()).toBe('auto');
     expect(error).toHaveBeenCalledTimes(1);
-    expect(error.mock.calls[0][0]).toContain("'token' or 'auto'");
+    expect(error.mock.calls[0][0]).toContain("got 'cookie'; using 'auto'.");
     expect(component.render().$children$[0].$attrs$.src).toBe(component.getUrl());
   });
 
@@ -892,6 +892,17 @@ describe('the page authMode across initialize() calls', () => {
     (window as any).skyslope.widget.initialize({ authMode: 'bogus' });
     expect(pageMode()).toBe('token');
     expect(error).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls[0][0]).toContain("got 'bogus'; using 'token'.");
+  });
+
+  it('the error shows a long value cut to 40 characters, and a value with no string form by its type', () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mount(null, 'x'.repeat(60));
+    expect(error.mock.calls[0][0]).toContain(`got '${'x'.repeat(39)}...; using 'auto'.`);
+    mount(null, Object.create(null));
+    expect(error.mock.calls[1][0]).toContain("got a object; using 'auto'.");
+    mount(null, 42);
+    expect(error.mock.calls[2][0]).toContain("got 42; using 'auto'.");
   });
 
   it('an unknown value that cannot be turned into JSON still gets one error', () => {

@@ -33,18 +33,29 @@ export function readAuthModeAtLoad(): WidgetAuthMode {
   return pageAuthMode;
 }
 
+// Some values cannot be turned into a string.
+function describeValue(value: unknown): string {
+  let text: string;
+  try {
+    text = typeof value === 'string' ? `'${value}'` : String(value);
+  } catch {
+    return `a ${typeof value}`;
+  }
+  return text.length > 40 ? `${text.slice(0, 40)}...` : text;
+}
+
 // An unknown value fails closed only when there is a getToken; token mode without one stays blank.
 function settleAuthMode(requested: unknown, hasGetToken: boolean): void {
-  let mode: WidgetAuthMode | null = null;
-  if (requested != null) {
-    if (AUTH_MODES.includes(requested as WidgetAuthMode)) {
-      mode = requested as WidgetAuthMode;
-    } else {
-      mode = hasGetToken ? 'token' : 'auto';
-      // Some values cannot be turned into a string.
-      console.error(`skyslope widget: authMode must be 'token' or 'auto', got a ${typeof requested}; using '${mode}'.`);
-    }
+  const invalid = requested != null && !AUTH_MODES.includes(requested as WidgetAuthMode);
+  let mode = requested as WidgetAuthMode | null;
+  if (invalid) mode = hasGetToken ? 'token' : 'auto';
+  applyAuthMode(mode ?? null, requested);
+  if (invalid) {
+    console.error(`skyslope widget: authMode must be 'token' or 'auto', got ${describeValue(requested)}; using '${pageAuthMode}'.`);
   }
+}
+
+function applyAuthMode(mode: WidgetAuthMode | null, requested: unknown): void {
   if (mode === 'token') {
     if (pageAuthMode === 'token') return;
     const upgrading = pageAuthMode === 'auto';
