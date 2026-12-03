@@ -1,5 +1,5 @@
 import { Component, Host, h, Env, Element, Event, EventEmitter, State } from '@stencil/core';
-import reinitializeGlobalScript, { readGetToken } from '../../globalScript';
+import reinitializeGlobalScript, { readAuthModeAtLoad, readGetToken } from '../../globalScript';
 
 // Forms -> widget: sign-in inside the frame failed (cookies blocked, or the token session ran out).
 const FORMS_AUTH_FAILED = 'forms-auth-failed';
@@ -185,8 +185,10 @@ export class SsContainerInline {
   // The token-mode clear handshake in progress, shared by clearToken() calls that overlap.
   private clearHandshake: Promise<FrameApp | null> | null = null;
 
-  // The newest token-mode clearToken() run. Earlier callers wait for it, so none resolves mid-switch.
+  // The newest token-mode clearToken() run, and the newest token load. A clear waits for both, so
+  // none resolves mid-switch, even when a reload() or navigateTo() takes over from it.
   private latestClear: Promise<void> | null = null;
+  private latestLoad: Promise<void> | null = null;
 
   // True after the first load, so a reattached container can tell itself apart from a new one.
   private hasLoaded = false;
@@ -759,7 +761,13 @@ export class SsContainerInline {
 
   // Load Forms for whoever the host says is signed in now. hostAction is false only for our own
   // reload after forms-auth-failed. Never rejects.
-  private loadWithToken = async (hostAction = true): Promise<void> => {
+  private loadWithToken = (hostAction = true): Promise<void> => {
+    const load = this.runLoadWithToken(hostAction);
+    this.latestLoad = load;
+    return load;
+  };
+
+  private runLoadWithToken = async (hostAction: boolean): Promise<void> => {
     // The latest load wins: a token still on its way for an earlier one is dropped.
     const generation = this.endTokenSession();
     if (hostAction) this.lastAutoReloadAt = null;
@@ -814,6 +822,12 @@ export class SsContainerInline {
       run = this.latestClear;
       await run;
     }
+    let load = this.latestLoad;
+    await load;
+    while (this.latestLoad !== load) {
+      load = this.latestLoad;
+      await load;
+    }
   };
 
   private runClearTokenOnly = async (): Promise<void> => {
@@ -834,7 +848,7 @@ export class SsContainerInline {
   };
 
   componentWillLoad() {
-    this.tokenOnly = window.skyslope?.widget?.authMode === 'token';
+    this.tokenOnly = readAuthModeAtLoad() === 'token';
   }
 
   componentDidLoad() {

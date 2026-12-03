@@ -539,7 +539,11 @@ describe("authMode 'token': clearToken() and user switch", () => {
     const old = frame();
     user = 'token-b';
     let firstDone = false;
-    const first = component.clearToken().then(() => (firstDone = true));
+    let loadedWhenFirstDone: string[] = [];
+    const first = component.clearToken().then(() => {
+      firstDone = true;
+      loadedWhenFirstDone = frame().loads.slice();
+    });
     user = 'token-c';
     const second = component.clearToken();
     const asks = old.contentWindow.postMessage.mock.calls.filter(([data]: [any]) => data?.status === 'forms-clear-token');
@@ -549,6 +553,8 @@ describe("authMode 'token': clearToken() and user switch", () => {
     component.handleMessage(message(old, { status: 'forms-token-cleared', ok: true }));
     await Promise.all([first, second]);
     expect(firstDone).toBe(true);
+    expect(loadedWhenFirstDone).toHaveLength(1);
+    expectTokenLoad(loadedWhenFirstDone[0], 'token-c');
     expect(getToken).toHaveBeenCalledTimes(2);
     expect(frames).toHaveLength(2);
     expectTokenLoad(frame().loads[0], 'token-c');
@@ -595,6 +601,22 @@ describe("authMode 'token': clearToken() and user switch", () => {
     await cleared;
     expectTokenLoad(frame().loads[0], 'token-b');
     expect(component.frameHidden).toBe(false);
+  });
+
+  it('a clear that a reload takes over resolves only after the reload has loaded', async () => {
+    const { component, frame } = mount(() => 'token-a');
+    component.componentDidLoad();
+    await settle();
+    let resolveB: (token: string) => void;
+    (window as any).skyslope.widget.initialize({ getToken: () => new Promise<string>(resolve => (resolveB = resolve)) });
+    let done = false;
+    const cleared = component.clearToken().then(() => (done = true));
+    component.reloadIframe();
+    await settle();
+    expect(done).toBe(false);
+    resolveB('token-b');
+    await cleared;
+    expectTokenLoad(frame().loads[0], 'token-b');
   });
 
   it('a detach during the clear handshake ends the wait, and the reattached frame loads again', async () => {
@@ -690,8 +712,38 @@ describe('authMode is set by the first initialize() on the page', () => {
     const { component } = mount(() => 'token', 'cookie');
     expect((window as any).skyslope.widget.authMode).toBe('auto');
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toContain('cookie');
+    expect(warn.mock.calls[0][0]).toContain("'token' or 'auto'");
     expect(component.render().$children$[0].$attrs$.src).toBe(component.getUrl());
+  });
+
+  it("a container that loads before any initialize() fixes 'auto', so a late 'token' warns", () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    resetAuthModeForTests();
+    const widget = new SkySlopeWidget();
+    (window as any).skyslope = { widget };
+    const component = new SsContainerInline() as any;
+    component.componentWillLoad();
+    widget.initialize({ getToken: () => 'token', authMode: 'token' });
+    expect(widget.authMode).toBe('auto');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(component.tokenOnly).toBe(false);
+  });
+
+  it('an unknown value on a page already in token mode warns once and keeps token mode', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mount(() => 'token', 'token');
+    (window as any).skyslope.widget.initialize({ getToken: () => 'token', authMode: 'bogus' });
+    expect((window as any).skyslope.widget.authMode).toBe('token');
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('an unknown value that cannot be turned into JSON still warns and counts as auto', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const circular: any = {};
+    circular.self = circular;
+    expect(() => mount(() => 'token', circular)).not.toThrow();
+    expect((window as any).skyslope.widget.authMode).toBe('auto');
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it("'auto' is the mode before any initialize()", () => {

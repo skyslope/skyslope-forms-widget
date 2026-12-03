@@ -10,9 +10,10 @@ export function readGetToken(): GetTokenCallback | null {
   return storedGetToken;
 }
 
-// Set by the first initialize() on the page and kept until the page reloads. A closed container
-// resets every other setting, but a reopen that leaves authMode out must not fall back to the
-// cookie, which can belong to another user of this browser. Null until the first initialize().
+// Set by the first initialize() on the page, or as 'auto' by a container that loads before any
+// initialize(), and kept until the page reloads. A closed container resets every other setting,
+// but a reopen that leaves authMode out must not fall back to the cookie, which can belong to
+// another user of this browser. Null until then.
 let pageAuthMode: WidgetAuthMode | null = null;
 
 const AUTH_MODES: readonly WidgetAuthMode[] = ['token', 'auto'];
@@ -20,6 +21,13 @@ const AUTH_MODES: readonly WidgetAuthMode[] = ['token', 'auto'];
 // Only for specs, which share this module across cases.
 export function resetAuthModeForTests(): void {
   pageAuthMode = null;
+}
+
+// The mode a container loads with. Loading fixes it, so a later initialize() that asks for
+// 'token' warns instead of leaving this container on the cookie without a word.
+export function readAuthModeAtLoad(): WidgetAuthMode {
+  pageAuthMode ??= 'auto';
+  return pageAuthMode;
 }
 
 // Fix the page's mode on the first call. A later call that leaves authMode out keeps it; one that
@@ -30,14 +38,16 @@ function settleAuthMode(requested: unknown): void {
     if (AUTH_MODES.includes(requested as WidgetAuthMode)) {
       mode = requested as WidgetAuthMode;
     } else {
-      console.warn(`skyslope widget: unknown authMode ${JSON.stringify(requested)}; using 'auto'.`);
+      // Only the type goes in the message: some values cannot be turned into a string.
+      console.warn(`skyslope widget: authMode must be 'token' or 'auto', got a ${typeof requested}; using 'auto'.`);
+      if (pageAuthMode != null) return;
       mode = 'auto';
     }
   }
   if (pageAuthMode == null) {
     pageAuthMode = mode ?? 'auto';
   } else if (mode != null && mode !== pageAuthMode) {
-    console.warn(`skyslope widget: authMode is already '${pageAuthMode}' for this page; ignoring '${mode}'.`);
+    console.warn(`skyslope widget: authMode is already '${pageAuthMode}' for this page; ignoring '${mode}'. Set it in the first initialize(), before the widget mounts.`);
   }
 }
 

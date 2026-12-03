@@ -421,10 +421,11 @@ In `'token'` mode:
 - Signing out inside the widget signs the user out of the widget only, not out of SkySlope
   elsewhere in the browser. The widget goes blank and raises `signed-out`.
 
-The first `initialize()` on the page sets the mode until the page reloads. A later `initialize()`
-that leaves `authMode` out keeps it, even after the widget closes. A later call that asks for
-another mode is ignored, with a console warning, and so is an unknown value, which counts as
-`'auto'`. Set it in your first `initialize()`, before the widget mounts.
+The first `initialize()` on the page sets the mode until the page reloads, so put `authMode` in
+every `initialize()` call, including one in `window.skyslope.onLoad`. A widget that mounts before
+any `initialize()` sets the mode to `'auto'`. A later `initialize()` that leaves `authMode` out
+keeps the mode, even after the widget closes. A later call that asks for another mode is ignored,
+with a console warning. An unknown value also gets a warning and counts as `'auto'`.
 
 ### Signing out or switching users
 
@@ -453,7 +454,7 @@ async function signOut() {
 ### Call `initialize()` before each open
 
 When the widget's container leaves the page (including when `closeModal()` closes the modal),
-every `initialize()` setting, `getToken` included, is dropped. Call `initialize()` again before
+every `initialize()` setting but `authMode` is dropped, `getToken` included. Call `initialize()` again before
 each `openModal()` and each time you add `ss-container-inline` to the page, and always go through
 `window.skyslope.widget` rather than a saved reference. Without this, users in browsers with
 third-party cookies disabled cannot sign in on the second open while other browsers work, so test
@@ -462,7 +463,7 @@ a second open in Safari.
 ```javascript
 function openForms() {
   window.skyslope.widget.initialize({
-    authMode: 'token', // if you use it; a later call that leaves it out keeps it
+    authMode: 'token', // if you use it: the first initialize() on the page sets it
     getToken: myApp.getSkySlopeAccessToken,
   });
   window.skyslope.widget.openModal();
