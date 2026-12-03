@@ -10,39 +10,30 @@ export function readGetToken(): GetTokenCallback | null {
   return storedGetToken;
 }
 
-// The page's mode, kept until the page reloads. A closed container resets every other setting,
-// but a reopen that leaves authMode out must not fall back to the cookie, which can belong to
-// another user of this browser. It can move from 'auto' to 'token' at any time, never back.
-// Null until the first initialize() or the first container load.
+// Outlives a closed container: a reopen that leaves authMode out must not fall back to the cookie,
+// which can belong to another user of this browser. Moves from 'auto' to 'token', never back.
 let pageAuthMode: WidgetAuthMode | null = null;
 
 const AUTH_MODES: readonly WidgetAuthMode[] = ['token', 'auto'];
 
-// Mounted containers, told when the page moves to 'token' so they reload through the token path.
 const tokenModeListeners = new Set<() => void>();
 
-// Returns the function that stops listening.
 export function onTokenModeStart(listener: () => void): () => void {
   tokenModeListeners.add(listener);
   return () => tokenModeListeners.delete(listener);
 }
 
-// Only for specs, which share this module across cases.
 export function resetAuthModeForTests(): void {
   pageAuthMode = null;
   tokenModeListeners.clear();
 }
 
-// The mode a container loads with. A container that loads before any initialize() sets 'auto'.
 export function readAuthModeAtLoad(): WidgetAuthMode {
   pageAuthMode ??= 'auto';
   return pageAuthMode;
 }
 
-// A call that leaves authMode out keeps the page's mode. 'token' always wins over 'auto', so a page
-// that first initialized without authMode still moves to 'token' when a later call asks for it.
-// Going back to 'auto' is refused. An unknown value fails closed when there is a getToken to sign
-// in with, and stays on 'auto' when there is not (token mode without one stays blank).
+// An unknown value fails closed only when there is a getToken; token mode without one stays blank.
 function settleAuthMode(requested: unknown, hasGetToken: boolean): void {
   let mode: WidgetAuthMode | null = null;
   if (requested != null) {
@@ -50,7 +41,7 @@ function settleAuthMode(requested: unknown, hasGetToken: boolean): void {
       mode = requested as WidgetAuthMode;
     } else {
       mode = hasGetToken ? 'token' : 'auto';
-      // Only the type goes in the message: some values cannot be turned into a string.
+      // Some values cannot be turned into a string.
       console.error(`skyslope widget: authMode must be 'token' or 'auto', got a ${typeof requested}; using '${mode}'.`);
     }
   }

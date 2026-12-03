@@ -5,19 +5,14 @@ import { SsContainerInline } from '../ss-container-inline';
 import { SkySlopeWidget, resetAuthModeForTests } from '../../../globalScript';
 import { GetTokenCallback as GetToken } from '../../../window';
 
-// initialize({ authMode }). 'auto' (the default) is the cookie-first behavior covered by
-// ss-container-inline.spec.tsx. 'token' is the contract with Forms (files-ui): every frame load
-// carries ?tokenOnly=1 next to frameOrigin AND #t=<token> as the whole fragment, and the widget
-// never loads Forms without a token. In tokenOnly mode Forms posts forms-auth-failed instead of
-// signing in from the cookie, and the widget answers with a fresh getToken and a reload.
-// Run locally with: npx jest ss-container-inline.auth-mode.spec --preset @stencil/core/testing --testRunner jest-jasmine2
+// Run: npx jest ss-container-inline.auth-mode.spec --preset @stencil/core/testing --testRunner jest-jasmine2
 
 Env.formsUrl = Env.formsUrl ?? 'http://localhost:3001/';
 Env.digisignUrl = Env.digisignUrl ?? 'http://localhost:3000/';
 const FORMS_ORIGIN = new URL(Env.formsUrl).origin;
 const DIGISIGN_ORIGIN = new URL(Env.digisignUrl).origin;
 
-// A stand-in iframe. Token loads navigate its window (recorded in loads); cookie loads set src.
+// Token loads navigate the window (recorded in loads); cookie loads set src.
 type FakeFrame = { src: string; loads: string[]; contentWindow: any };
 
 function newFrame(): FakeFrame {
@@ -26,10 +21,7 @@ function newFrame(): FakeFrame {
   return frame;
 }
 
-// A container instance driven directly with fake iframes. Stencil's re-render after a frame swap
-// is played by render(): a new blank frame, then componentDidRender. With autoRender on it runs on
-// the next microtask after each swap, as a real render would. authMode defaults to 'token'; pass
-// undefined explicitly to leave it out.
+// render() plays Stencil's re-render after a frame swap. Pass undefined as mode to leave authMode out.
 function mount(getToken: GetToken | null, ...mode: unknown[]) {
   const authMode = mode.length > 0 ? mode[0] : 'token';
   resetAuthModeForTests();
@@ -63,8 +55,6 @@ function mount(getToken: GetToken | null, ...mode: unknown[]) {
   return harness;
 }
 
-// Every token-mode load: the Forms URL with tokenOnly=1 beside frameOrigin, and the token as the
-// whole fragment. The token never reaches the query.
 function expectTokenLoad(url: string | undefined, token: string) {
   expect(url).toBeDefined();
   const parsed = new URL(url);
@@ -74,7 +64,6 @@ function expectTokenLoad(url: string | undefined, token: string) {
   expect(parsed.search).not.toContain(token);
 }
 
-// No frame ever got a src (a src load carries no token) and every navigation carried #t=.
 function expectNoTokenlessLoad(frames: FakeFrame[]) {
   for (const frame of frames) {
     expect(frame.src).toBe('');
@@ -86,7 +75,6 @@ function message(frame: FakeFrame, data: unknown, origin = FORMS_ORIGIN) {
   return { source: frame.contentWindow, origin, data } as any;
 }
 
-// The mode a container loading now would get.
 function pageMode(): 'token' | 'auto' {
   const probe = new SsContainerInline() as any;
   probe.componentWillLoad();
@@ -239,7 +227,6 @@ describe("authMode 'token': a newer load wins", () => {
     component.componentDidLoad();
     await settle();
     harness.autoRender = false;
-    // The first reload has its token and waits for the frame swap.
     component.reloadIframe();
     await settle();
     user = 'token-b';
@@ -249,7 +236,6 @@ describe("authMode 'token': a newer load wins", () => {
     await settle();
     harness.render();
     await settle();
-    // The first reload was superseded: nothing lands until the second has its token.
     expect(frames[frames.length - 1].loads).toEqual([]);
     resolveSecond('token-b');
     await settle();
@@ -350,7 +336,6 @@ describe("authMode 'token': forms-auth-failed (C4)", () => {
     await settle();
     expect(getToken).toHaveBeenCalledTimes(2);
     expect(emitted).toEqual([{ reason: 'iframe-auth-failed' }]);
-    // Blanked: the last frame is new and has no page.
     expect(frames).toHaveLength(3);
     expect(frame().loads).toEqual([]);
   });
@@ -579,7 +564,6 @@ describe("authMode 'token': clearToken() and user switch", () => {
     const first = component.clearToken().then(() => (firstDone = true));
     component.handleMessage(message(frame(), { status: 'forms-token-cleared', ok: true }));
     await settle();
-    // The first clear now waits on getToken; the host switches again.
     widget.initialize({ getToken: () => new Promise<string>(resolve => (resolveC = resolve)) });
     const second = component.clearToken();
     resolveB('token-b');
@@ -603,7 +587,7 @@ describe("authMode 'token': clearToken() and user switch", () => {
     const cleared = component.clearToken().then(() => (done = true));
     component.reloadIframe();
     await settle();
-    // Without an answer the wait would run its full 3 seconds.
+    // Without the reload ending the wait, it would run 3 seconds.
     expect(done).toBe(true);
     await cleared;
     expectTokenLoad(frame().loads[0], 'token-b');
@@ -639,7 +623,6 @@ describe("authMode 'token': clearToken() and user switch", () => {
         return new Promise<string>(resolve => (resolveRetry = resolve));
       },
     });
-    // The host retries from its authError listener, inside the failing load.
     component.authError = {
       emit: (detail: any) => {
         if (detail.reason === 'token-callback-failed') component.reloadIframe();
@@ -687,7 +670,6 @@ describe("authMode 'token': clearToken() and user switch", () => {
     expect(done).toBe(true);
     await cleared;
     expect(component.frameHidden).toBe(false);
-    // The host sets the widget up again before it reattaches the container.
     (window as any).skyslope.widget.initialize({ getToken: () => user });
     component.connectedCallback();
     await settle();
@@ -758,7 +740,6 @@ describe('the page authMode across initialize() calls', () => {
     (window as any).skyslope.widget.initialize({ getToken, authMode: 'token' });
     await settle();
     expect(component.tokenOnly).toBe(true);
-    // The cookie page was swapped out, and the new frame got the token.
     expect(frames).toHaveLength(2);
     expect(cookieFrame.loads).toEqual([]);
     expect(frame().loads).toHaveLength(1);
@@ -772,13 +753,11 @@ describe('the page authMode across initialize() calls', () => {
     const { component, frame } = mount(getToken, undefined);
     component.connectedCallback();
     component.componentDidLoad();
-    // The cookie wall started the old token path, which loads without tokenOnly.
     await component.handleAuthFailed();
     expect(new URL(frame().loads[0]).searchParams.has('tokenOnly')).toBe(false);
     (window as any).skyslope.widget.initialize({ getToken, authMode: 'token' });
     await settle();
     expectTokenLoad(frame().loads[0], 'token-a');
-    // Later cookie walls take the token-mode path: a fresh load, not the old fallback.
     component.handleMessage(message(frame(), { status: 'forms-auth-failed' }));
     await settle();
     expectTokenLoad(frame().loads[0], 'token-a');
@@ -800,7 +779,6 @@ describe('the page authMode across initialize() calls', () => {
     widget.initialize({ getToken, authMode: 'token' });
     expect(component.tokenOnly).toBe(true);
     expect(warn).not.toHaveBeenCalled();
-    // Not loaded yet: componentDidLoad starts the first load.
     await settle();
     expect(getToken).not.toHaveBeenCalled();
     component.componentDidLoad();
@@ -820,7 +798,6 @@ describe('the page authMode across initialize() calls', () => {
     component.connectedCallback();
     component.componentDidLoad();
     component.disconnectedCallback();
-    // While detached, the host asks for token mode.
     const widget = (window as any).skyslope.widget as SkySlopeWidget;
     widget.initialize({ getToken, authMode: 'token' });
     expect(component.tokenOnly).toBe(false);
@@ -856,7 +833,7 @@ describe('the page authMode across initialize() calls', () => {
     const first = mount(() => 'token-a', 'token');
     first.component.connectedCallback();
     first.component.disconnectedCallback();
-    // The close replaced window.skyslope.widget with a fresh one; the host reopens without authMode.
+    // The close replaced window.skyslope.widget.
     const widget = (window as any).skyslope.widget as SkySlopeWidget;
     widget.initialize({ getToken: () => 'token-b' });
     const component = new SsContainerInline() as any;
