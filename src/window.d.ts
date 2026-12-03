@@ -51,14 +51,26 @@ export interface SkyslopeConfig {
    * When provided, the widget passes the token to the embedded Forms app (in the iframe URL
    * fragment for the first sign-in, by postMessage for renewals and for DigiSign) so it can
    * authenticate without third-party cookies. This is what lets the widget work in Safari (and
-   * other cookie-blocking browsers). Called only on the token path: after Forms reports its cookie
-   * sign-in failed, or when the frame is already signed in from a widget token (after a host reload
-   * or remount). May be sync or async. Returning null on the first sign-in raises authError on
+   * other cookie-blocking browsers). With authMode 'token' it is called on every load. Otherwise it
+   * is called only on the token path: after Forms reports its cookie sign-in failed, or when the
+   * frame is already signed in from a widget token (after a host reload or remount). May be sync or async. Returning null on the first sign-in raises authError on
    * the container; during a renewal it is retried once before authError. Passing null
    * here is the same as leaving getToken out.
    */
   getToken?: GetTokenCallback | null;
+  /**
+   * How Forms signs the user in. 'auto' (the default) uses the SkySlope login cookie when the
+   * browser allows it and getToken only when that fails. 'token' signs in only with tokens from
+   * getToken, in every browser, never from the cookie, which can belong to another user of the
+   * browser; it requires getToken, and the frame stays blank until getToken returns a token.
+   * The first initialize() on the page sets the mode until the page reloads. A later call that
+   * leaves it out keeps it; one that asks for another mode is ignored with a console warning.
+   * An unknown value is treated as 'auto', with a console warning.
+   */
+  authMode?: WidgetAuthMode | null;
 }
+
+export type WidgetAuthMode = 'token' | 'auto';
 
 export type WidgetHideableElement = 'breadcrumb' | 'add-forms';
 

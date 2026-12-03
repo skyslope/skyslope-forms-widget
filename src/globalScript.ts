@@ -1,6 +1,6 @@
 /* eslint-disable @stencil-community/strict-boolean-conditions */
 
-import type { GetTokenCallback, ModalProps, SkyslopeConfig, WidgetHideableElement } from './window';
+import type { GetTokenCallback, ModalProps, SkyslopeConfig, WidgetAuthMode, WidgetHideableElement } from './window';
 import { SkyslopePaths } from './components/ss-container-inline/types';
 
 // Kept in module scope so embedding pages get no well-known global to call (see threat model FW-08).
@@ -8,6 +8,37 @@ let storedGetToken: GetTokenCallback | null = null;
 
 export function readGetToken(): GetTokenCallback | null {
   return storedGetToken;
+}
+
+// Set by the first initialize() on the page and kept until the page reloads. A closed container
+// resets every other setting, but a reopen that leaves authMode out must not fall back to the
+// cookie, which can belong to another user of this browser. Null until the first initialize().
+let pageAuthMode: WidgetAuthMode | null = null;
+
+const AUTH_MODES: readonly WidgetAuthMode[] = ['token', 'auto'];
+
+// Only for specs, which share this module across cases.
+export function resetAuthModeForTests(): void {
+  pageAuthMode = null;
+}
+
+// Fix the page's mode on the first call. A later call that leaves authMode out keeps it; one that
+// asks for another mode is ignored, because switching mid-page is not supported.
+function settleAuthMode(requested: unknown): void {
+  let mode: WidgetAuthMode | null = null;
+  if (requested != null) {
+    if (AUTH_MODES.includes(requested as WidgetAuthMode)) {
+      mode = requested as WidgetAuthMode;
+    } else {
+      console.warn(`skyslope widget: unknown authMode ${JSON.stringify(requested)}; using 'auto'.`);
+      mode = 'auto';
+    }
+  }
+  if (pageAuthMode == null) {
+    pageAuthMode = mode ?? 'auto';
+  } else if (mode != null && mode !== pageAuthMode) {
+    console.warn(`skyslope widget: authMode is already '${pageAuthMode}' for this page; ignoring '${mode}'.`);
+  }
 }
 
 // Kept in step with WidgetHideableElement. Anything else a host passes is dropped, so only values
@@ -31,7 +62,7 @@ export class SkySlopeWidget {
   }
 
   initialize = (
-    { idp, openInline, headerVariant, hide, logoClickable, getToken }: SkyslopeConfig = {
+    { idp, openInline, headerVariant, hide, logoClickable, getToken, authMode }: SkyslopeConfig = {
       idp: null,
       openInline: false,
       headerVariant: null,
@@ -46,6 +77,7 @@ export class SkySlopeWidget {
     this._hide = Array.isArray(hide) ? HIDEABLE_ELEMENTS.filter(element => hide.includes(element)) : [];
     this._logoClickable = logoClickable !== false;
     storedGetToken = getToken ?? null;
+    settleAuthMode(authMode);
   };
 
   openModal = (
@@ -129,6 +161,10 @@ export class SkySlopeWidget {
     }
     this._clearTokenCallback = clearTokenCallback;
   };
+
+  get authMode(): WidgetAuthMode {
+    return pageAuthMode ?? 'auto';
+  }
 
   get openInline(): boolean {
     return this._openInline;
