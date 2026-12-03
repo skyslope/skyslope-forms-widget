@@ -619,6 +619,53 @@ describe("authMode 'token': clearToken() and user switch", () => {
     expectTokenLoad(frame().loads[0], 'token-b');
   });
 
+  it('a clear stays pending while a reload started from an authError listener waits on getToken', async () => {
+    const { component, frame } = mount(() => 'token-a');
+    component.componentDidLoad();
+    await settle();
+    let resolveRetry: (token: string) => void;
+    let calls = 0;
+    (window as any).skyslope.widget.initialize({
+      getToken: () => {
+        calls++;
+        if (calls === 1) throw new Error('mint failed');
+        return new Promise<string>(resolve => (resolveRetry = resolve));
+      },
+    });
+    // The host retries from its authError listener, inside the failing load.
+    component.authError = {
+      emit: (detail: any) => {
+        if (detail.reason === 'token-callback-failed') component.reloadIframe();
+      },
+    };
+    let done = false;
+    const cleared = component.clearToken().then(() => (done = true));
+    component.reloadIframe();
+    await settle();
+    expect(done).toBe(false);
+    resolveRetry('token-b');
+    await cleared;
+    expectTokenLoad(frame().loads[0], 'token-b');
+  });
+
+  it('a sign-out clear resolves only once the old frame has been swapped out', async () => {
+    let user: string | null = 'token-a';
+    const harness = mount(() => user);
+    const { component, frame } = harness;
+    component.componentDidLoad();
+    await settle();
+    harness.autoRender = false;
+    user = null;
+    let done = false;
+    const cleared = component.clearToken().then(() => (done = true));
+    component.handleMessage(message(frame(), { status: 'forms-token-cleared', ok: false }));
+    await settle();
+    expect(done).toBe(false);
+    harness.render();
+    await cleared;
+    expect(frame().loads).toEqual([]);
+  });
+
   it('a detach during the clear handshake ends the wait, and the reattached frame loads again', async () => {
     let user = 'token-a';
     const { component, frame } = mount(() => user);

@@ -189,6 +189,7 @@ export class SsContainerInline {
   // none resolves mid-switch, even when a reload() or navigateTo() takes over from it.
   private latestClear: Promise<void> | null = null;
   private latestLoad: Promise<void> | null = null;
+  private loadCount = 0;
 
   // True after the first load, so a reattached container can tell itself apart from a new one.
   private hasLoaded = false;
@@ -762,8 +763,11 @@ export class SsContainerInline {
   // Load Forms for whoever the host says is signed in now. hostAction is false only for our own
   // reload after forms-auth-failed. Never rejects.
   private loadWithToken = (hostAction = true): Promise<void> => {
+    // getToken can run, and an authError listener can start another load, before this call returns.
+    // That newer load must stay the latest.
+    const id = ++this.loadCount;
     const load = this.runLoadWithToken(hostAction);
-    this.latestLoad = load;
+    if (id === this.loadCount) this.latestLoad = load;
     return load;
   };
 
@@ -777,7 +781,12 @@ export class SsContainerInline {
     await this.fetchHostToken();
     if (generation !== this.sessionGeneration) return;
     // An empty token is no token: it would load Forms with an empty #t=.
-    if (this.token == null || this.token === '') return this.failClosed();
+    if (this.token == null || this.token === '') {
+      this.failClosed();
+      // Settle only once the old page is gone, so a host awaiting clearToken() never sees it.
+      if (this.frameSwap != null) await this.frameSwap;
+      return;
+    }
     // The token goes to the new frame, not the one being replaced.
     if (this.frameSwap != null) await this.frameSwap;
     if (generation !== this.sessionGeneration) return;
