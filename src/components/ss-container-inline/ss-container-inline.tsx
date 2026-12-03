@@ -1,5 +1,5 @@
 import { Component, Host, h, Env, Element, Event, EventEmitter, State } from '@stencil/core';
-import reinitializeGlobalScript, { readAuthModeAtLoad, readGetToken } from '../../globalScript';
+import reinitializeGlobalScript, { onTokenModeStart, readAuthModeAtLoad, readGetToken } from '../../globalScript';
 
 // Forms -> widget: sign-in inside the frame failed (cookies blocked, or the token session ran out).
 const FORMS_AUTH_FAILED = 'forms-auth-failed';
@@ -161,9 +161,12 @@ export class SsContainerInline {
   // Token mode: initialize({ authMode: 'token', getToken }). Forms signs in only with the host's
   // tokens, never from the SkySlope cookie, which can belong to another user of this browser.
   // Every load goes through loadWithToken(): a fresh token, then the Forms URL with tokenOnly=1 and
-  // #t=<token>. With no token the frame stays blank and the host gets an authError. Read once when
-  // the container first loads.
+  // #t=<token>. With no token the frame stays blank and the host gets an authError. Read when the
+  // container first loads, and turned on later if the page moves from 'auto' to 'token'.
   private tokenOnly = false;
+
+  // Stops listening for the page's move to token mode. Null while detached.
+  private stopTokenModeListener: (() => void) | null = null;
 
   // Changing it makes Stencil swap the iframe for a new, blank one (see swapFrame).
   @State() private frameKey = 0;
@@ -175,7 +178,8 @@ export class SsContainerInline {
   private frameSwap: Promise<void> | null = null;
   private frameSwapped: (() => void) | null = null;
 
-  // True once the current iframe has been pointed at Forms in token mode, false while it is blank.
+  // True once the current iframe has been pointed at Forms in token mode, or may hold the cookie
+  // page after a move to token mode. False while it is blank.
   private frameUsed = false;
 
   // When token mode last reloaded on its own for forms-auth-failed (epoch ms). Null when it has not
@@ -848,6 +852,17 @@ export class SsContainerInline {
     this.tokenOnly = readAuthModeAtLoad() === 'token';
   }
 
+  // The page moved from 'auto' to 'token' (a later initialize() asked for it). Whatever the cookie
+  // page set up is dropped, and the frame reloads through the token path.
+  private startTokenOnly = (): void => {
+    if (this.tokenOnly) return;
+    this.tokenOnly = true;
+    // The frame may hold a cookie page, so the next load swaps in a blank frame first.
+    this.frameUsed = true;
+    // Before the first load, componentDidLoad starts it.
+    if (this.hasLoaded) void this.loadWithToken();
+  };
+
   componentDidLoad() {
     this.hasLoaded = true;
     if (this.tokenOnly) void this.loadWithToken();
@@ -861,13 +876,19 @@ export class SsContainerInline {
     widget?.registerClearToken(this.clearToken);
     window.addEventListener('message', this.handleMessage);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    this.stopTokenModeListener = onTokenModeStart(this.startTokenOnly);
+    if (!this.hasLoaded) return;
+    // The page may have moved to token mode while this container was detached.
+    if (readAuthModeAtLoad() === 'token') this.tokenOnly = true;
     // The same container attached again: its frame lost its page when it left the document.
-    if (this.tokenOnly && this.hasLoaded) void this.loadWithToken();
+    if (this.tokenOnly) void this.loadWithToken();
   }
 
   disconnectedCallback() {
     window.removeEventListener('message', this.handleMessage);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    this.stopTokenModeListener?.();
+    this.stopTokenModeListener = null;
     // Stops renewals, and token work still waiting on the host.
     this.endTokenSession();
     // A detached iframe loses its page, so nothing is left to hide or to answer a clear.

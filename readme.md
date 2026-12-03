@@ -403,6 +403,14 @@ No new Content-Security-Policy or Referrer-Policy settings are needed on your pa
   belongs to whoever last signed in to SkySlope there, so in `'auto'` the widget can open as the
   previous user.
 
+`'token'` needs Forms and DigiSign releases that honor it. Until those are live, Forms and DigiSign
+can still sign in from the cookie. Roll it out in this order:
+
+1. `@skyslope/auth-js` release with `credentialSource`.
+2. Forms and DigiSign on that release, deployed.
+3. The widget release with `authMode`.
+4. Your app sets `authMode: 'token'`.
+
 ```javascript
 window.skyslope.widget.initialize({
   authMode: 'token',
@@ -424,11 +432,16 @@ In `'token'` mode:
   while DigiSign is open), that session can stay stored in the browser tab. Each `'token'` load
   replaces it with the new token, so use `'token'` on every page of your app that opens the widget.
 
-The first `initialize()` on the page sets the mode until the page reloads, so put `authMode` in
-every `initialize()` call, including one in `window.skyslope.onLoad`. A widget that mounts before
-any `initialize()` sets the mode to `'auto'`. A later `initialize()` that leaves `authMode` out
-keeps the mode, even after the widget closes. A later call that asks for another mode is ignored,
-with a console warning. An unknown value also gets a warning and counts as `'auto'`.
+The mode lasts until the page reloads. Put `authMode` in every `initialize()` call, including one
+in `window.skyslope.onLoad`.
+
+- A widget that mounts before any `initialize()` starts in `'auto'`.
+- A call that leaves `authMode` out keeps the mode, even after the widget closes.
+- A call that asks for `'token'` switches the page to `'token'` at any time. A widget already on the
+  page reloads Forms with the token.
+- A call that asks for `'auto'` on a `'token'` page is ignored, with a console warning.
+- An unknown value logs a console error. It counts as `'token'` when `getToken` is set, and as
+  `'auto'` when it is not.
 
 ### Signing out or switching users
 
@@ -466,7 +479,7 @@ a second open in Safari.
 ```javascript
 function openForms() {
   window.skyslope.widget.initialize({
-    authMode: 'token', // if you use it: the first initialize() on the page sets it
+    authMode: 'token', // if you use it
     getToken: myApp.getSkySlopeAccessToken,
   });
   window.skyslope.widget.openModal();

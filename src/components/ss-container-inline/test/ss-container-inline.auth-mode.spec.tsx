@@ -86,6 +86,13 @@ function message(frame: FakeFrame, data: unknown, origin = FORMS_ORIGIN) {
   return { source: frame.contentWindow, origin, data } as any;
 }
 
+// The mode a container loading now would get.
+function pageMode(): 'token' | 'auto' {
+  const probe = new SsContainerInline() as any;
+  probe.componentWillLoad();
+  return probe.tokenOnly ? 'token' : 'auto';
+}
+
 async function settle(rounds = 10) {
   for (let i = 0; i < rounds; i++) await Promise.resolve();
 }
@@ -101,7 +108,7 @@ describe("authMode 'auto' (default): unchanged", () => {
   it.each([[undefined], ['auto']])('with authMode %p, renders the cookie src and never calls getToken on load', async authMode => {
     const getToken = jest.fn(() => 'token');
     const { component, frame } = mount(getToken, authMode);
-    expect((window as any).skyslope.widget.authMode).toBe('auto');
+    expect(component.tokenOnly).toBe(false);
     const src = component.render().$children$[0].$attrs$.src;
     expect(src).toBe(component.getUrl());
     expect(new URL(src).searchParams.has('tokenOnly')).toBe(false);
@@ -714,12 +721,12 @@ describe("authMode 'token': sign-out inside the frame and DigiSign", () => {
   });
 });
 
-describe('authMode is set by the first initialize() on the page', () => {
+describe('the page authMode across initialize() calls', () => {
   it('a later initialize() that leaves authMode out keeps token mode, without a warning', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { component } = mount(() => 'token', 'token');
     (window as any).skyslope.widget.initialize({ getToken: () => 'token' });
-    expect((window as any).skyslope.widget.authMode).toBe('token');
+    expect(pageMode()).toBe('token');
     expect(warn).not.toHaveBeenCalled();
     expect(new URL(component.getUrl()).searchParams.get('tokenOnly')).toBe('1');
   });
@@ -728,16 +735,120 @@ describe('authMode is set by the first initialize() on the page', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     mount(() => 'token', 'token');
     (window as any).skyslope.widget.initialize({ getToken: () => 'token', authMode: 'auto' });
-    expect((window as any).skyslope.widget.authMode).toBe('token');
+    expect(pageMode()).toBe('token');
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it("a page that first initialized as 'auto' does not switch to token mode later", () => {
+  it("a page that first initialized without authMode moves to 'token' when a later call asks for it", () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     mount(() => 'token', undefined);
     (window as any).skyslope.widget.initialize({ getToken: () => 'token', authMode: 'token' });
-    expect((window as any).skyslope.widget.authMode).toBe('auto');
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(pageMode()).toBe('token');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("a mounted 'auto' container reloads into a fresh frame through the token path on the move", async () => {
+    const getToken = jest.fn(() => 'token-a');
+    const { component, frame, frames } = mount(getToken, undefined);
+    component.connectedCallback();
+    component.componentDidLoad();
+    await settle();
+    expect(getToken).not.toHaveBeenCalled();
+    const cookieFrame = frame();
+    (window as any).skyslope.widget.initialize({ getToken, authMode: 'token' });
+    await settle();
+    expect(component.tokenOnly).toBe(true);
+    // The cookie page was swapped out, and the new frame got the token.
+    expect(frames).toHaveLength(2);
+    expect(cookieFrame.loads).toEqual([]);
+    expect(frame().loads).toHaveLength(1);
+    expectTokenLoad(frame().loads[0], 'token-a');
+    expect(component.render().$children$[0].$attrs$.src).toBeUndefined();
+    component.disconnectedCallback();
+  });
+
+  it('the move drops a token session the cookie path had started', async () => {
+    const getToken = jest.fn(() => 'token-a');
+    const { component, frame } = mount(getToken, undefined);
+    component.connectedCallback();
+    component.componentDidLoad();
+    // The cookie wall started the old token path, which loads without tokenOnly.
+    await component.handleAuthFailed();
+    expect(new URL(frame().loads[0]).searchParams.has('tokenOnly')).toBe(false);
+    (window as any).skyslope.widget.initialize({ getToken, authMode: 'token' });
+    await settle();
+    expectTokenLoad(frame().loads[0], 'token-a');
+    // Later cookie walls take the token-mode path: a fresh load, not the old fallback.
+    component.handleMessage(message(frame(), { status: 'forms-auth-failed' }));
+    await settle();
+    expectTokenLoad(frame().loads[0], 'token-a');
+    component.disconnectedCallback();
+  });
+
+  it('a container that loads before any initialize() moves to token mode on a later token call', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    resetAuthModeForTests();
+    const widget = new SkySlopeWidget();
+    (window as any).skyslope = { widget };
+    const component = new SsContainerInline() as any;
+    const frames: FakeFrame[] = [newFrame()];
+    component.iframe = () => frames[frames.length - 1];
+    component.authError = { emit: () => undefined };
+    component.connectedCallback();
+    component.componentWillLoad();
+    const getToken = jest.fn(() => 'token-a');
+    widget.initialize({ getToken, authMode: 'token' });
+    expect(component.tokenOnly).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+    // Not loaded yet: componentDidLoad starts the first load.
+    await settle();
+    expect(getToken).not.toHaveBeenCalled();
+    component.componentDidLoad();
+    // Play the re-render the swap asks for.
+    await settle();
+    frames.push(newFrame());
+    component.componentDidRender();
+    await settle();
+    expectTokenLoad(frames[frames.length - 1].loads[0], 'token-a');
+    expect(getToken).toHaveBeenCalledTimes(1);
+    component.disconnectedCallback();
+  });
+
+  it('a container reattached after the page moved to token mode loads through the token path', async () => {
+    const getToken = jest.fn(() => 'token-a');
+    const { component, frame } = mount(getToken, undefined);
+    component.connectedCallback();
+    component.componentDidLoad();
+    component.disconnectedCallback();
+    // While detached, the host asks for token mode.
+    const widget = (window as any).skyslope.widget as SkySlopeWidget;
+    widget.initialize({ getToken, authMode: 'token' });
+    expect(component.tokenOnly).toBe(false);
+    component.connectedCallback();
+    await settle();
+    expect(component.tokenOnly).toBe(true);
+    expectTokenLoad(frame().loads[frame().loads.length - 1], 'token-a');
+    component.disconnectedCallback();
+  });
+
+  it("an 'auto' page that never asks for 'token' sees no change across initialize() calls", async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const getToken = jest.fn(() => 'token');
+    const { component, frames } = mount(getToken, undefined);
+    component.connectedCallback();
+    component.componentDidLoad();
+    (window as any).skyslope.widget.initialize({ getToken, authMode: 'auto' });
+    (window as any).skyslope.widget.initialize({ getToken });
+    await settle();
+    expect(pageMode()).toBe('auto');
+    expect(component.tokenOnly).toBe(false);
+    expect(frames).toHaveLength(1);
+    expect(frames[0].loads).toEqual([]);
+    expect(getToken).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+    component.disconnectedCallback();
   });
 
   it('a container mounted after a close stays in token mode when the reopen leaves authMode out', async () => {
@@ -748,54 +859,61 @@ describe('authMode is set by the first initialize() on the page', () => {
     // The close replaced window.skyslope.widget with a fresh one; the host reopens without authMode.
     const widget = (window as any).skyslope.widget as SkySlopeWidget;
     widget.initialize({ getToken: () => 'token-b' });
-    expect(widget.authMode).toBe('token');
     const component = new SsContainerInline() as any;
     component.componentWillLoad();
+    expect(component.tokenOnly).toBe(true);
     expect(component.render().$children$[0].$attrs$.src).toBeUndefined();
   });
 
-  it("an unknown value warns and is treated as 'auto'", () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  it("an unknown value with a getToken is treated as 'token', with an error", () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     const { component } = mount(() => 'token', 'cookie');
-    expect((window as any).skyslope.widget.authMode).toBe('auto');
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toContain("'token' or 'auto'");
+    expect(pageMode()).toBe('token');
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls[0][0]).toContain("'token' or 'auto'");
+    expect(component.render().$children$[0].$attrs$.src).toBeUndefined();
+  });
+
+  it("an unknown value without a getToken stays 'auto', with an error", () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { component } = mount(null, 'cookie');
+    expect(pageMode()).toBe('auto');
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls[0][0]).toContain("'token' or 'auto'");
     expect(component.render().$children$[0].$attrs$.src).toBe(component.getUrl());
   });
 
-  it("a container that loads before any initialize() fixes 'auto', so a late 'token' warns", () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
-    resetAuthModeForTests();
-    const widget = new SkySlopeWidget();
-    (window as any).skyslope = { widget };
-    const component = new SsContainerInline() as any;
-    component.componentWillLoad();
-    widget.initialize({ getToken: () => 'token', authMode: 'token' });
-    expect(widget.authMode).toBe('auto');
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(component.tokenOnly).toBe(false);
+  it('an unknown value with a getToken moves a mounted auto container to token mode', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { component, frame } = mount(() => 'token-a', undefined);
+    component.connectedCallback();
+    component.componentDidLoad();
+    (window as any).skyslope.widget.initialize({ getToken: () => 'token-a', authMode: 'Token' });
+    await settle();
+    expectTokenLoad(frame().loads[0], 'token-a');
+    component.disconnectedCallback();
   });
 
-  it('an unknown value on a page already in token mode warns once and keeps token mode', () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  it('an unknown value on a page already in token mode keeps token mode, with one error', () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     mount(() => 'token', 'token');
-    (window as any).skyslope.widget.initialize({ getToken: () => 'token', authMode: 'bogus' });
-    expect((window as any).skyslope.widget.authMode).toBe('token');
-    expect(warn).toHaveBeenCalledTimes(1);
+    (window as any).skyslope.widget.initialize({ authMode: 'bogus' });
+    expect(pageMode()).toBe('token');
+    expect(error).toHaveBeenCalledTimes(1);
   });
 
-  it('an unknown value that cannot be turned into JSON still warns and counts as auto', () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  it('an unknown value that cannot be turned into JSON still gets one error', () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     const circular: any = {};
     circular.self = circular;
     expect(() => mount(() => 'token', circular)).not.toThrow();
-    expect((window as any).skyslope.widget.authMode).toBe('auto');
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(pageMode()).toBe('token');
+    expect(error).toHaveBeenCalledTimes(1);
   });
 
   it("'auto' is the mode before any initialize()", () => {
     resetAuthModeForTests();
-    expect(new SkySlopeWidget().authMode).toBe('auto');
+    expect(pageMode()).toBe('auto');
   });
 });
 

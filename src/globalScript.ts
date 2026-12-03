@@ -10,44 +10,61 @@ export function readGetToken(): GetTokenCallback | null {
   return storedGetToken;
 }
 
-// Set by the first initialize() on the page, or as 'auto' by a container that loads before any
-// initialize(), and kept until the page reloads. A closed container resets every other setting,
+// The page's mode, kept until the page reloads. A closed container resets every other setting,
 // but a reopen that leaves authMode out must not fall back to the cookie, which can belong to
-// another user of this browser. Null until then.
+// another user of this browser. It can move from 'auto' to 'token' at any time, never back.
+// Null until the first initialize() or the first container load.
 let pageAuthMode: WidgetAuthMode | null = null;
 
 const AUTH_MODES: readonly WidgetAuthMode[] = ['token', 'auto'];
 
+// Mounted containers, told when the page moves to 'token' so they reload through the token path.
+const tokenModeListeners = new Set<() => void>();
+
+// Returns the function that stops listening.
+export function onTokenModeStart(listener: () => void): () => void {
+  tokenModeListeners.add(listener);
+  return () => tokenModeListeners.delete(listener);
+}
+
 // Only for specs, which share this module across cases.
 export function resetAuthModeForTests(): void {
   pageAuthMode = null;
+  tokenModeListeners.clear();
 }
 
-// The mode a container loads with. Loading fixes it, so a later initialize() that asks for
-// 'token' warns instead of leaving this container on the cookie without a word.
+// The mode a container loads with. A container that loads before any initialize() sets 'auto'.
 export function readAuthModeAtLoad(): WidgetAuthMode {
   pageAuthMode ??= 'auto';
   return pageAuthMode;
 }
 
-// Fix the page's mode on the first call. A later call that leaves authMode out keeps it; one that
-// asks for another mode is ignored, because switching mid-page is not supported.
-function settleAuthMode(requested: unknown): void {
+// A call that leaves authMode out keeps the page's mode. 'token' always wins over 'auto', so a page
+// that first initialized without authMode still moves to 'token' when a later call asks for it.
+// Going back to 'auto' is refused. An unknown value fails closed when there is a getToken to sign
+// in with, and stays on 'auto' when there is not (token mode without one stays blank).
+function settleAuthMode(requested: unknown, hasGetToken: boolean): void {
   let mode: WidgetAuthMode | null = null;
   if (requested != null) {
     if (AUTH_MODES.includes(requested as WidgetAuthMode)) {
       mode = requested as WidgetAuthMode;
     } else {
+      mode = hasGetToken ? 'token' : 'auto';
       // Only the type goes in the message: some values cannot be turned into a string.
-      console.warn(`skyslope widget: authMode must be 'token' or 'auto', got a ${typeof requested}; using 'auto'.`);
-      if (pageAuthMode != null) return;
-      mode = 'auto';
+      console.error(`skyslope widget: authMode must be 'token' or 'auto', got a ${typeof requested}; using '${mode}'.`);
     }
   }
+  if (mode === 'token') {
+    if (pageAuthMode === 'token') return;
+    const upgrading = pageAuthMode === 'auto';
+    pageAuthMode = 'token';
+    if (upgrading) tokenModeListeners.forEach(listener => listener());
+    return;
+  }
   if (pageAuthMode == null) {
-    pageAuthMode = mode ?? 'auto';
-  } else if (mode != null && mode !== pageAuthMode) {
-    console.warn(`skyslope widget: authMode is already '${pageAuthMode}' for this page; ignoring '${mode}'. Set it in the first initialize(), before the widget mounts.`);
+    pageAuthMode = 'auto';
+  } else if (pageAuthMode === 'token' && requested === 'auto') {
+    console.warn(`skyslope widget: authMode is already 'token' for this page; ignoring 'auto'.`);
   }
 }
 
@@ -87,7 +104,7 @@ export class SkySlopeWidget {
     this._hide = Array.isArray(hide) ? HIDEABLE_ELEMENTS.filter(element => hide.includes(element)) : [];
     this._logoClickable = logoClickable !== false;
     storedGetToken = getToken ?? null;
-    settleAuthMode(authMode);
+    settleAuthMode(authMode, storedGetToken != null);
   };
 
   openModal = (
@@ -171,10 +188,6 @@ export class SkySlopeWidget {
     }
     this._clearTokenCallback = clearTokenCallback;
   };
-
-  get authMode(): WidgetAuthMode {
-    return pageAuthMode ?? 'auto';
-  }
 
   get openInline(): boolean {
     return this._openInline;

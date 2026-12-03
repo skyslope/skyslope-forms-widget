@@ -63,9 +63,13 @@ export interface SkyslopeConfig {
    * browser allows it and getToken only when that fails. 'token' signs in only with tokens from
    * getToken, in every browser, never from the cookie, which can belong to another user of the
    * browser; it requires getToken, and the frame stays blank until getToken returns a token.
-   * The first initialize() on the page sets the mode until the page reloads. A later call that
-   * leaves it out keeps it; one that asks for another mode is ignored with a console warning.
-   * An unknown value is treated as 'auto', with a console warning.
+   * 'token' needs Forms and DigiSign on the @skyslope/auth-js release with credentialSource; before
+   * that they can still sign in from the cookie. Release order: auth-js, then Forms and DigiSign
+   * deployed on it, then this widget, then the host sets 'token'.
+   * The mode lasts until the page reloads. A call that leaves it out keeps it. 'token' can be set
+   * by any later call, and a mounted widget then reloads with a token; 'auto' after 'token' is
+   * ignored with a console warning. An unknown value logs a console error and counts as 'token'
+   * when getToken is set, else 'auto'.
    */
   authMode?: WidgetAuthMode | null;
 }
