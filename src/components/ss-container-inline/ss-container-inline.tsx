@@ -185,9 +185,8 @@ export class SsContainerInline {
   // The token-mode clear handshake in progress, shared by clearToken() calls that overlap.
   private clearHandshake: Promise<FrameApp | null> | null = null;
 
-  // The newest token-mode clearToken() run, and the newest token load. A clear waits for both, so
-  // none resolves mid-switch, even when a reload() or navigateTo() takes over from it.
-  private latestClear: Promise<void> | null = null;
+  // The newest token load. A clear waits for it, so it does not resolve mid-switch when a reload()
+  // or navigateTo() takes over from it.
   private latestLoad: Promise<void> | null = null;
   private loadCount = 0;
 
@@ -824,19 +823,8 @@ export class SsContainerInline {
   // Sign-out or user switch in token mode. The host has already switched, so getToken returns the
   // new user's token, or null after a sign-out. Resolves once the latest clear has loaded.
   private clearTokenOnly = async (): Promise<void> => {
-    let run = this.runClearTokenOnly();
-    this.latestClear = run;
-    await run;
-    while (this.latestClear !== run) {
-      run = this.latestClear;
-      await run;
-    }
-    let load = this.latestLoad;
-    await load;
-    while (this.latestLoad !== load) {
-      load = this.latestLoad;
-      await load;
-    }
+    await this.runClearTokenOnly();
+    await this.latestLoad;
   };
 
   private runClearTokenOnly = async (): Promise<void> => {
