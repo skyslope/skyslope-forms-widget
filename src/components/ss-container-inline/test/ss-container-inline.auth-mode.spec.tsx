@@ -792,7 +792,7 @@ describe("authMode 'token': sign-out inside the frame and DigiSign", () => {
     await settle();
     component.handleMessage(message(page, { status: 'digisign-signed-out' }, DIGISIGN_ORIGIN));
     await settle();
-    expect(emitted).toEqual([{ reason: 'signed-out' }]);
+    expect(emitted).toEqual([]);
     expect(frames).toHaveLength(1);
     expect(page.loads).toHaveLength(2);
     expectFormsClearLoad(page.loads[1]);
@@ -807,6 +807,23 @@ describe("authMode 'token': sign-out inside the frame and DigiSign", () => {
     expect(frame().loads).toEqual([]);
     expect(component.frameHidden).toBe(false);
     expect(getToken).toHaveBeenCalledTimes(2);
+    expect(emitted).toEqual([{ reason: 'signed-out' }]);
+  });
+
+  it('a sign-out inside DigiSign raises signed-out only after the hidden Forms clear has loaded', async () => {
+    const { component, frame, emitted } = mount(jest.fn(() => 'token-a'));
+    component.componentDidLoad();
+    await settle();
+    const page = frame();
+    component.handleMessage(message(page, { status: 'digisign-auth-required' }, DIGISIGN_ORIGIN));
+    await settle();
+    component.handleMessage(message(page, { status: 'digisign-signed-out' }, DIGISIGN_ORIGIN));
+    await settle();
+    expectFormsClearLoad(page.loads[1]);
+    // A host that closes the widget on signed-out would cancel the clear load.
+    expect(emitted).toEqual([]);
+    page.fireLoad();
+    await settle();
     expect(emitted).toEqual([{ reason: 'signed-out' }]);
   });
 

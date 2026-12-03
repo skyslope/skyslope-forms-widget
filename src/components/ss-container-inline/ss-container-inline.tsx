@@ -593,9 +593,15 @@ export class SsContainerInline {
     if (!this.tokenMode) return;
     this.endTokenSession();
     this.adoptionBlocked = true;
+    const signedOut = () => this.authError.emit({ reason: 'signed-out' });
     // What loads next is the host's call. DigiSign drops only its own session, not the Forms one.
-    if (this.tokenOnly) void (app === 'digisign' ? this.dropFormsSession() : this.swapFrame());
-    this.authError.emit({ reason: 'signed-out' });
+    if (this.tokenOnly && app === 'digisign') {
+      // Tell the host only after Forms drops it: closing the widget sooner cancels that load.
+      void this.dropFormsSession().then(signedOut);
+      return;
+    }
+    if (this.tokenOnly) void this.swapFrame();
+    signedOut();
   }
 
   // Enter token mode for a session the frame already has, rather than one we just started. Only
