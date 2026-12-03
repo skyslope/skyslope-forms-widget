@@ -448,7 +448,7 @@ export class SsContainerInline {
     return true;
   }
 
-  // A path with its own #part must not push the token behind a second '#'.
+  // Only token mode replaces a path's own #part; auto appends #t= after it.
   private withTokenFragment(url: string, token: string): string {
     if (!this.tokenOnly) return `${url}#t=${encodeURIComponent(token)}`;
     const target = new URL(url);

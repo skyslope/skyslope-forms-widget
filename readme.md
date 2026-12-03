@@ -470,7 +470,7 @@ async function signOut() {
 ### Call `initialize()` before each open
 
 When the widget's container leaves the page (including when `closeModal()` closes the modal),
-every `initialize()` setting but `authMode` is dropped, `getToken` included. Call `initialize()` again before
+all `initialize()` settings except `authMode` are dropped, including `getToken`. Call `initialize()` again before
 each `openModal()` and each time you add `ss-container-inline` to the page, and always go through
 `window.skyslope.widget` rather than a saved reference. Without this, users in browsers with
 third-party cookies disabled cannot sign in on the second open while other browsers work, so test

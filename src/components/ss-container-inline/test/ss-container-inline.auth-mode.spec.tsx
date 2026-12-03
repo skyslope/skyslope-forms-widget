@@ -940,4 +940,21 @@ describe("authMode 'token': real render", () => {
     expect(second).not.toBe(first);
     expect(second.hasAttribute('src')).toBe(false);
   });
+
+  it("a mounted 'auto' container moved to 'token' replaces its cookie iframe with a blank one", async () => {
+    resetAuthModeForTests();
+    const page = await newSpecPage({ components: [SsContainerInline] });
+    const widget = new SkySlopeWidget();
+    widget.initialize({ getToken: () => null, authMode: 'auto' });
+    (window as any).skyslope = { widget };
+    await page.setContent('<ss-container-inline></ss-container-inline>');
+    const host = page.body.querySelector('ss-container-inline');
+    const first = host.shadowRoot.getElementById('ss-container-iframe');
+    expect(first.getAttribute('src')).toBeTruthy();
+    window.skyslope.widget.initialize({ getToken: () => null, authMode: 'token' });
+    await page.waitForChanges();
+    const second = host.shadowRoot.getElementById('ss-container-iframe');
+    expect(second).not.toBe(first);
+    expect(second.hasAttribute('src')).toBe(false);
+  });
 });
