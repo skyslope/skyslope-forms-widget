@@ -12,13 +12,36 @@ Env.digisignUrl = Env.digisignUrl ?? 'http://localhost:3000/';
 const FORMS_ORIGIN = new URL(Env.formsUrl).origin;
 const DIGISIGN_ORIGIN = new URL(Env.digisignUrl).origin;
 
-// Token loads navigate the window (recorded in loads); cookie loads set src.
-type FakeFrame = { src: string; loads: string[]; contentWindow: any };
+// Token loads navigate the window (recorded in loads); cookie loads set src. fireLoad() plays the
+// frame's load event.
+type FakeFrame = {
+  src: string;
+  loads: string[];
+  contentWindow: any;
+  addEventListener: (type: string, listener: () => void) => void;
+  removeEventListener: (type: string, listener: () => void) => void;
+  fireLoad: () => void;
+};
 
 function newFrame(): FakeFrame {
-  const frame: FakeFrame = { src: '', loads: [], contentWindow: null };
+  const onLoad = new Set<() => void>();
+  const frame: FakeFrame = {
+    src: '',
+    loads: [],
+    contentWindow: null,
+    addEventListener: (type, listener) => type === 'load' && onLoad.add(listener),
+    removeEventListener: (type, listener) => onLoad.delete(listener),
+    fireLoad: () => [...onLoad].forEach(listener => listener()),
+  };
   frame.contentWindow = { postMessage: jest.fn(), location: { replace: (url: string) => frame.loads.push(url) } };
   return frame;
+}
+
+function expectFormsClearLoad(url: string | undefined) {
+  expect(url).toBeDefined();
+  const parsed = new URL(url);
+  expect(parsed.searchParams.get('tokenOnly')).toBe('1');
+  expect(parsed.hash).toBe('#forms-clear=1');
 }
 
 // render() plays Stencil's re-render after a frame swap. Pass undefined as mode to leave authMode out.
@@ -652,8 +675,75 @@ describe("authMode 'token': clearToken() and user switch", () => {
     await settle();
     expect(done).toBe(false);
     harness.render();
+    await settle();
+    // ok:false: Forms may still hold the session, so it gets a hidden #forms-clear=1 load first.
+    expectFormsClearLoad(frame().loads[0]);
+    frame().fireLoad();
+    await settle();
+    expect(done).toBe(false);
+    harness.render();
     await cleared;
     expect(frame().loads).toEqual([]);
+  });
+
+  it('a sign-out while DigiSign is open loads Forms hidden with #forms-clear=1, then blanks the frame', async () => {
+    let user: string | null = 'token-a';
+    const getToken = jest.fn(() => user);
+    const { component, frame, frames, emitted } = mount(getToken);
+    component.componentDidLoad();
+    await settle();
+    const old = frame();
+    component.handleMessage(message(old, { status: 'digisign-auth-required' }, DIGISIGN_ORIGIN));
+    await settle();
+    user = null;
+    let done = false;
+    const cleared = component.clearToken().then(() => (done = true));
+    component.handleMessage(message(old, { status: 'digisign-token-cleared', ok: true }, DIGISIGN_ORIGIN));
+    await settle();
+    expect(frames).toHaveLength(2);
+    const clearFrame = frame();
+    expect(clearFrame.src).toBe('');
+    expect(clearFrame.loads).toHaveLength(1);
+    expectFormsClearLoad(clearFrame.loads[0]);
+    expect(component.frameHidden).toBe(true);
+    // The cleared page asks for a token; that must not start another load.
+    component.handleMessage(message(clearFrame, { status: 'forms-auth-failed' }));
+    await settle();
+    expect(done).toBe(false);
+    clearFrame.fireLoad();
+    await cleared;
+    expect(frames).toHaveLength(3);
+    expect(frame().loads).toEqual([]);
+    expect(component.frameHidden).toBe(false);
+    expect(getToken).toHaveBeenCalledTimes(3);
+    expect(emitted).toEqual([{ reason: 'iframe-auth-failed' }]);
+  });
+
+  it('a sign-out that Forms confirmed does not load Forms again', async () => {
+    let user: string | null = 'token-a';
+    const { component, frame, frames } = mount(() => user);
+    component.componentDidLoad();
+    await settle();
+    user = null;
+    const cleared = component.clearToken();
+    component.handleMessage(message(frame(), { status: 'forms-token-cleared', ok: true }));
+    await cleared;
+    expect(frames).toHaveLength(2);
+    expect(frames.flatMap(f => f.loads).filter(url => url.includes('forms-clear'))).toEqual([]);
+  });
+
+  it('a switch to a new user while DigiSign is open loads only the new token, with no clear load', async () => {
+    let user = 'token-a';
+    const { component, frame, frames } = mount(() => user);
+    component.componentDidLoad();
+    await settle();
+    user = 'token-b';
+    const cleared = component.clearToken();
+    component.handleMessage(message(frame(), { status: 'digisign-token-cleared', ok: true }, DIGISIGN_ORIGIN));
+    await cleared;
+    expect(frames).toHaveLength(2);
+    expect(frame().loads).toHaveLength(1);
+    expectTokenLoad(frame().loads[0], 'token-b');
   });
 
   it('a detach during the clear handshake ends the wait, and the reattached frame loads again', async () => {

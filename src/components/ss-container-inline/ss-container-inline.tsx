@@ -179,6 +179,9 @@ export class SsContainerInline {
   // Shared by overlapping clearToken() calls.
   private clearHandshake: Promise<FrameApp | null> | null = null;
 
+  // The frame window that holds the hidden #forms-clear=1 load. Its messages are ignored.
+  private formsClearWindow: Window | null = null;
+
   // A clear waits for this, so it does not resolve mid-switch when a reload() takes over.
   private latestLoad: Promise<void> | null = null;
   private loadCount = 0;
@@ -633,7 +636,7 @@ export class SsContainerInline {
   // from the origin of the app its status prefix names, so DigiSign cannot start the Forms fallback.
   private handleMessage = (event: MessageEvent) => {
     const frameWindow = this.iframe()?.contentWindow;
-    if (frameWindow == null || event.source !== frameWindow) return;
+    if (frameWindow == null || event.source !== frameWindow || frameWindow === this.formsClearWindow) return;
     // The frame is being swapped out, so its page is stale.
     if (this.frameSwap != null) return;
     let data: FrameMessage;
@@ -749,15 +752,15 @@ export class SsContainerInline {
   }
 
   // hostAction is false only for our own reload after forms-auth-failed. Never rejects.
-  private loadWithToken = (hostAction = true): Promise<void> => {
+  private loadWithToken = (hostAction = true, dropFormsSession = false): Promise<void> => {
     // An authError listener can start a newer load before this call returns; that one must stay latest.
     const id = ++this.loadCount;
-    const load = this.runLoadWithToken(hostAction);
+    const load = this.runLoadWithToken(hostAction, dropFormsSession);
     if (id === this.loadCount) this.latestLoad = load;
     return load;
   };
 
-  private runLoadWithToken = async (hostAction: boolean): Promise<void> => {
+  private runLoadWithToken = async (hostAction: boolean, dropFormsSession: boolean): Promise<void> => {
     const generation = this.endTokenSession();
     if (hostAction) this.lastAutoReloadAt = null;
     // A URL that differs only in its fragment would not reload Forms.
@@ -766,8 +769,11 @@ export class SsContainerInline {
     if (generation !== this.sessionGeneration) return;
     if (this.token == null || this.token === '') {
       this.failClosed();
+      const closed = this.sessionGeneration;
       // A host awaiting clearToken() must never see the old page.
       if (this.frameSwap != null) await this.frameSwap;
+      // No #t= will replace the session Forms may still hold in this tab.
+      if (dropFormsSession && closed === this.sessionGeneration) await this.dropFormsSession();
       return;
     }
     if (this.frameSwap != null) await this.frameSwap;
@@ -790,6 +796,22 @@ export class SsContainerInline {
     this.authError.emit(error === undefined ? { reason: 'iframe-auth-failed' } : { reason: 'iframe-auth-failed', error });
   }
 
+  // Load Forms hidden with #forms-clear=1 so it drops its stored session, then blank the frame again.
+  private async dropFormsSession(): Promise<void> {
+    const generation = this.sessionGeneration;
+    const iframe = this.iframe();
+    const url = this.getUrl(true);
+    if (iframe?.contentWindow == null || url === '') return;
+    this.frameHidden = true;
+    this.frameUsed = true;
+    this.formsClearWindow = iframe.contentWindow;
+    const loaded = this.waitForFrameLoad(iframe);
+    iframe.contentWindow.location.replace(url);
+    await loaded;
+    this.formsClearWindow = null;
+    if (generation === this.sessionGeneration) await this.swapFrame();
+  }
+
   private handleTokenOnlyAuthFailed(): void {
     if (this.lastAutoReloadAt != null && Date.now() - this.lastAutoReloadAt < AUTO_RELOAD_WINDOW_MS) {
       this.failClosed();
@@ -808,16 +830,17 @@ export class SsContainerInline {
   private runClearTokenOnly = async (): Promise<void> => {
     // Drops pending token work even when joining a running handshake.
     const generation = this.endTokenSession();
+    let formsCleared = true;
     if (this.frameUsed) {
       this.frameHidden = true;
       this.clearHandshake ??= this.askFrameToClear().finally(() => {
         this.clearHandshake = null;
       });
-      // The answer is ignored: the new #t= replaces any session Forms kept.
-      await this.clearHandshake;
+      // A new #t= replaces any session Forms kept; with no next user, Forms must drop it.
+      formsCleared = (await this.clearHandshake) === 'forms';
       if (generation !== this.sessionGeneration) return;
     }
-    await this.loadWithToken();
+    await this.loadWithToken(true, !formsCleared);
   };
 
   componentWillLoad() {

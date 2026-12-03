@@ -428,9 +428,10 @@ In `'token'` mode:
   refuses that token too, the widget goes blank and raises `iframe-auth-failed`.
 - Signing out inside the widget signs the user out of the widget only, not out of SkySlope
   elsewhere in the browser. The widget goes blank and raises `signed-out`.
-- `clearToken()` asks Forms to drop the old session, but if Forms does not confirm (for example
-  while DigiSign is open), that session can stay stored in the browser tab. Each `'token'` load
-  replaces it with the new token, so use `'token'` on every page of your app that opens the widget.
+- `clearToken()` asks Forms to drop the old session. If Forms does not confirm (for example while
+  DigiSign is open) and `getToken` returns `null`, the widget loads Forms hidden so it drops the
+  session, then blanks the frame. With a new token, the new user's load replaces the session. Still
+  use `'token'` on every page of your app that opens the widget.
 
 The mode lasts until the page reloads. Put `authMode` in every `initialize()` call, including one
 in `window.skyslope.onLoad`.
