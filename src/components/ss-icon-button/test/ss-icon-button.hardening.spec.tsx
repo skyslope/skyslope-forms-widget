@@ -73,13 +73,35 @@ describe('ss-icon-button ripple', () => {
     button.appendChild(icon);
 
     icon.dispatchEvent(Object.assign(
-      new MouseEvent('click', { bubbles: true, clientX: 142, clientY: 5 }),
+      new MouseEvent('click', { bubbles: true, detail: 1, clientX: 142, clientY: 5 }),
       { offsetX: 2, offsetY: 3, pageY: 245 },
     ));
 
     const ripple = button.querySelector<HTMLElement>('.ripple');
     expect(ripple.style.left).toBe('6px');
     expect(ripple.style.top).toBe('1px');
+  });
+
+  it('centers the ripple for a keyboard click with no pointer position', async () => {
+    const page = await newSpecPage({
+      components: [SsIconButton],
+      html: '<ss-icon-button></ss-icon-button>',
+    });
+    const button = page.root.shadowRoot.querySelector('button');
+    Object.defineProperties(button, {
+      clientWidth: { value: 32 },
+      clientHeight: { value: 24 },
+    });
+    jest.spyOn(button, 'getBoundingClientRect').mockReturnValue({
+      x: 120, y: -12, left: 120, top: -12, right: 152, bottom: 12,
+      width: 32, height: 24, toJSON: () => ({}),
+    });
+
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0, clientX: 0, clientY: 0 }));
+
+    const ripple = button.querySelector<HTMLElement>('.ripple');
+    expect(ripple.style.left).toBe('0px');
+    expect(ripple.style.top).toBe('-4px');
   });
 
   it('removes the ripple when its animation ends', async () => {

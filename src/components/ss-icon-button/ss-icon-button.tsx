@@ -10,8 +10,12 @@ const createRipple = (event: MouseEvent) => {
   const radius = diameter / 2;
 
   circle.style.width = circle.style.height = `${diameter}px`;
-  circle.style.left = `${event.clientX - rect.left - radius}px`;
-  circle.style.top = `${event.clientY - rect.top - radius}px`;
+  // Keyboard and programmatic clicks have no pointer position (detail is 0), so center the ripple.
+  const fromPointer = event.detail > 0;
+  const x = fromPointer ? event.clientX - rect.left : rect.width / 2;
+  const y = fromPointer ? event.clientY - rect.top : rect.height / 2;
+  circle.style.left = `${x - radius}px`;
+  circle.style.top = `${y - radius}px`;
   circle.classList.add('ripple');
   circle.addEventListener('animationend', () => circle.remove(), { once: true });
 
