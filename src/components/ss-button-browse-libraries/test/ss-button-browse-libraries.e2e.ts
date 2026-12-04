@@ -12,6 +12,7 @@ describe('ss-button-browse-libraries', () => {
     expect(button).toHaveClass('ss-button-styled');
     element.setProperty('unstyled', true);
     await page.waitForChanges();
-    expect(button).not.toHaveClass('ss-button-styled');
+    const updatedButton = await page.find('ss-button-browse-libraries button');
+    expect(updatedButton).not.toHaveClass('ss-button-styled');
   });
 });

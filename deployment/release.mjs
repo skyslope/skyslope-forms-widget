@@ -7,7 +7,9 @@ if (import.meta.main) {
   const envCi = resolveEnvCi({ cwd, env });
 
   if (!envCi.isCi || envCi.isPr || envCi.branch !== 'main') {
-    throw new Error('Run the release from CI on main.');
+    throw new Error(
+      `Run the release from CI on main (isCi=${envCi.isCi}, isPr=${envCi.isPr}, branch=${envCi.branch ?? 'unknown'}).`,
+    );
   }
 
   const context = { cwd, env, envCi, stdout, stderr, logger: getLogger({ stdout, stderr }) };
