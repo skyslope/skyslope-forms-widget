@@ -22,12 +22,12 @@ export function prepare(_config, context) {
 export function distTag(channel) {
   const tag = channel || 'latest';
   // npm rejects dist-tags that are also valid semver ranges.
-  const distTag = semver.validRange(tag) ? `release-${tag}` : tag;
+  const npmTag = semver.validRange(tag) ? `release-${tag}` : tag;
   // Allow only plain tag characters, so a channel such as `>=1 <2` fails here.
-  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(distTag)) {
+  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(npmTag)) {
     throw new Error(`Release channel "${channel}" does not map to a valid npm dist-tag.`);
   }
-  return distTag;
+  return npmTag;
 }
 
 export function publish(_config, context) {
