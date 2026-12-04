@@ -18,6 +18,7 @@ test('a version-range channel gets the release- prefix', () => {
   assert.equal(distTag('2.1.x'), 'release-2.1.x');
 });
 
-test('a channel that would need URL encoding fails before publish', () => {
+test('a channel npm would reject as a dist-tag fails before publish', () => {
   assert.throws(() => distTag('>=1 <2'), /does not map to a valid npm dist-tag/);
+  assert.throws(() => distTag('beta!'), /does not map to a valid npm dist-tag/);
 });
