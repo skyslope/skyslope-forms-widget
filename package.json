@@ -25,7 +25,7 @@
     "start": "stencil build --dev --watch --serve",
     "test": "node --require ./testing/puppeteer-compat.cjs ./node_modules/@stencil/core/bin/stencil test --spec --e2e",
     "test.watch": "npm test -- --watchAll",
-    "test:release": "node --test deployment/",
+    "test:release": "node --test deployment/*.test.mjs",
     "generate": "stencil generate",
     "lint": "eslint src/**/*{.ts,.tsx}",
     "lint:fix": "eslint src/**/*{.ts,.tsx} --fix"
