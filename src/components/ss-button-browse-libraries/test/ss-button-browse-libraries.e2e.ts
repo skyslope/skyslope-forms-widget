@@ -10,7 +10,7 @@ describe('ss-button-browse-libraries', () => {
 
     const button = await page.find('ss-button-browse-libraries button');
     expect(button).toHaveClass('ss-button-styled');
-    element.setProperty('unstyled', true);
+    await element.setProperty('unstyled', true);
     await page.waitForChanges();
     const updatedButton = await page.find('ss-button-browse-libraries button');
     expect(updatedButton).not.toHaveClass('ss-button-styled');

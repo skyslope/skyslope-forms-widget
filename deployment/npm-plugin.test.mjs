@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { distTag } from './npm-plugin.mjs';
+
+test('a release with no channel publishes to latest', () => {
+  assert.equal(distTag(undefined), 'latest');
+  assert.equal(distTag(null), 'latest');
+  assert.equal(distTag(''), 'latest');
+});
+
+test('a named channel is used as the dist-tag', () => {
+  assert.equal(distTag('beta'), 'beta');
+  assert.equal(distTag('next'), 'next');
+});
+
+test('a version-range channel gets the release- prefix', () => {
+  assert.equal(distTag('1.x'), 'release-1.x');
+  assert.equal(distTag('2.1.x'), 'release-2.1.x');
+  assert.equal(distTag('>=1 <2'), 'release->=1 <2');
+});

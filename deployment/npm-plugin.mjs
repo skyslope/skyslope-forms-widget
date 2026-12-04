@@ -17,11 +17,14 @@ export function prepare(_config, context) {
   npm(['version', context.nextRelease.version, '--no-git-tag-version'], context);
 }
 
-export function publish(_config, context) {
-  const channel = context.nextRelease.channel || 'latest';
+export function distTag(channel) {
+  const tag = channel || 'latest';
   // npm rejects dist-tags that are also valid semver ranges.
-  const tag = semver.validRange(channel) ? `release-${channel}` : channel;
-  npm(['publish', '--tag', tag], context);
+  return semver.validRange(tag) ? `release-${tag}` : tag;
+}
+
+export function publish(_config, context) {
+  npm(['publish', '--tag', distTag(context.nextRelease.channel)], context);
   const { name } = JSON.parse(readFileSync(join(context.cwd, 'package.json'), 'utf8'));
   return { name: 'npm package', url: `https://www.npmjs.com/package/${name}` };
 }
