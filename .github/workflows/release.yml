@@ -40,8 +40,9 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          # Standalone semantic-release core requires Node >= 26.13.
-          node-version: '26.x'
+          # Standalone semantic-release core requires Node >= 26.13. An exact
+          # version stops setup-node from reusing an older cached 26.x.
+          node-version: '26.13.1'
           registry-url: https://registry.npmjs.org
 
       - name: Install dependencies
