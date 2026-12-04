@@ -14,13 +14,20 @@ export function verifyConditions(_config, context) {
 }
 
 export function prepare(_config, context) {
+  // Check the tag before the release commit and git tag are created.
+  distTag(context.nextRelease.channel);
   npm(['version', context.nextRelease.version, '--no-git-tag-version'], context);
 }
 
 export function distTag(channel) {
   const tag = channel || 'latest';
   // npm rejects dist-tags that are also valid semver ranges.
-  return semver.validRange(tag) ? `release-${tag}` : tag;
+  const distTag = semver.validRange(tag) ? `release-${tag}` : tag;
+  // npm also rejects tags that need URL encoding, such as `>=1 <2`.
+  if (encodeURIComponent(distTag) !== distTag) {
+    throw new Error(`Release channel "${channel}" does not map to a valid npm dist-tag.`);
+  }
+  return distTag;
 }
 
 export function publish(_config, context) {
