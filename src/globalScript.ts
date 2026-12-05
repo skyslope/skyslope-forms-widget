@@ -1,6 +1,6 @@
 /* eslint-disable @stencil-community/strict-boolean-conditions */
 
-import type { GetTokenCallback, ModalProps, SkyslopeConfig, WidgetHideableElement } from './window';
+import type { GetTokenCallback, ModalProps, SkyslopeConfig, WidgetAuthMode, WidgetHideableElement } from './window';
 import { SkyslopePaths } from './components/ss-container-inline/types';
 
 // Kept in module scope so embedding pages get no well-known global to call (see threat model FW-08).
@@ -8,6 +8,66 @@ let storedGetToken: GetTokenCallback | null = null;
 
 export function readGetToken(): GetTokenCallback | null {
   return storedGetToken;
+}
+
+// Outlives a closed container: a reopen that leaves authMode out must not fall back to the cookie,
+// which can belong to another user of this browser. Moves from 'auto' to 'token', never back.
+let pageAuthMode: WidgetAuthMode | null = null;
+
+const AUTH_MODES: readonly WidgetAuthMode[] = ['token', 'auto'];
+
+const tokenModeListeners = new Set<() => void>();
+
+export function onTokenModeStart(listener: () => void): () => void {
+  tokenModeListeners.add(listener);
+  return () => tokenModeListeners.delete(listener);
+}
+
+export function resetAuthModeForTests(): void {
+  pageAuthMode = null;
+  tokenModeListeners.clear();
+}
+
+export function readAuthModeAtLoad(): WidgetAuthMode {
+  pageAuthMode ??= 'auto';
+  return pageAuthMode;
+}
+
+// Some values cannot be turned into a string.
+function describeValue(value: unknown): string {
+  let text: string;
+  try {
+    text = typeof value === 'string' ? `'${value}'` : String(value);
+  } catch {
+    return `a ${typeof value}`;
+  }
+  return text.length > 40 ? `${text.slice(0, 40)}...` : text;
+}
+
+// An unknown value fails closed only when there is a getToken; token mode without one stays blank.
+function settleAuthMode(requested: unknown, hasGetToken: boolean): void {
+  const invalid = requested != null && !AUTH_MODES.includes(requested as WidgetAuthMode);
+  let mode = requested as WidgetAuthMode | null;
+  if (invalid) mode = hasGetToken ? 'token' : 'auto';
+  applyAuthMode(mode ?? null, requested);
+  if (invalid) {
+    console.error(`skyslope widget: authMode must be 'token' or 'auto', got ${describeValue(requested)}; using '${pageAuthMode}'.`);
+  }
+}
+
+function applyAuthMode(mode: WidgetAuthMode | null, requested: unknown): void {
+  if (mode === 'token') {
+    if (pageAuthMode === 'token') return;
+    const upgrading = pageAuthMode === 'auto';
+    pageAuthMode = 'token';
+    if (upgrading) tokenModeListeners.forEach(listener => listener());
+    return;
+  }
+  if (pageAuthMode == null) {
+    pageAuthMode = 'auto';
+  } else if (pageAuthMode === 'token' && requested === 'auto') {
+    console.warn(`skyslope widget: authMode is already 'token' for this page; ignoring 'auto'.`);
+  }
 }
 
 // Kept in step with WidgetHideableElement. Anything else a host passes is dropped, so only values
@@ -31,7 +91,7 @@ export class SkySlopeWidget {
   }
 
   initialize = (
-    { idp, openInline, headerVariant, hide, logoClickable, getToken }: SkyslopeConfig = {
+    { idp, openInline, headerVariant, hide, logoClickable, getToken, authMode }: SkyslopeConfig = {
       idp: null,
       openInline: false,
       headerVariant: null,
@@ -46,6 +106,7 @@ export class SkySlopeWidget {
     this._hide = Array.isArray(hide) ? HIDEABLE_ELEMENTS.filter(element => hide.includes(element)) : [];
     this._logoClickable = logoClickable !== false;
     storedGetToken = getToken ?? null;
+    settleAuthMode(authMode, storedGetToken != null);
   };
 
   openModal = (

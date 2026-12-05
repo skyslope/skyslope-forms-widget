@@ -1,5 +1,5 @@
-import { Component, Host, h, Env, Element, Event, EventEmitter } from '@stencil/core';
-import reinitializeGlobalScript, { readGetToken } from '../../globalScript';
+import { Component, Host, h, Env, Element, Event, EventEmitter, State } from '@stencil/core';
+import reinitializeGlobalScript, { onTokenModeStart, readAuthModeAtLoad, readGetToken } from '../../globalScript';
 
 // Forms -> widget: sign-in inside the frame failed (cookies blocked, or the token session ran out).
 const FORMS_AUTH_FAILED = 'forms-auth-failed';
@@ -77,6 +77,9 @@ const MIN_EXPIRY_GAIN_MS = 60 * 1000;
 // The longest delay setTimeout accepts. A longer one fires at once.
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
+// Token mode answers forms-auth-failed with one reload per window; a second ask means Forms refuses our tokens.
+const AUTO_RELOAD_WINDOW_MS = 60 * 1000;
+
 export type WidgetAuthErrorReason = 'token-callback-failed' | 'iframe-auth-failed' | 'token-renewal-failed' | 'signed-out';
 
 @Component({
@@ -153,6 +156,37 @@ export class SsContainerInline {
   // already told the host it failed. Its answer then is not a renewal, and its later
   // digisign-auth-failed is reported only once.
   private digisignSignIn: 'waiting' | 'reported' | null = null;
+
+  // authMode 'token': never sign in from the SkySlope cookie, which can belong to another user of this browser.
+  private tokenOnly = false;
+
+  private stopTokenModeListener: (() => void) | null = null;
+
+  // Changing it makes Stencil swap in a new, blank iframe.
+  @State() private frameKey = 0;
+
+  // Hides the previous user's page while a clear waits for Forms.
+  @State() private frameHidden = false;
+
+  private frameSwap: Promise<void> | null = null;
+  private frameSwapped: (() => void) | null = null;
+
+  // False only while the current iframe is known to be blank.
+  private frameUsed = false;
+
+  private lastAutoReloadAt: number | null = null;
+
+  // Shared by overlapping clearToken() calls.
+  private clearHandshake: Promise<FrameApp | null> | null = null;
+
+  // The frame window that holds the hidden #forms-clear=1 load. Its messages are ignored.
+  private formsClearWindow: Window | null = null;
+
+  // A clear waits for this, so it does not resolve mid-switch when a reload() takes over.
+  private latestLoad: Promise<void> | null = null;
+  private loadCount = 0;
+
+  private hasLoaded = false;
 
   // Read the `exp` claim without verifying the signature. The widget is not the thing that
   // trusts this token — it only needs to know when to go and ask for the next one.
@@ -371,6 +405,7 @@ export class SsContainerInline {
     // An opaque origin (file://, sandboxed frame) reports the string "null": nothing useful to send.
     const frameOrigin = window.location.origin;
     if (frameOrigin && frameOrigin !== 'null') params.frameOrigin = frameOrigin;
+    if (this.tokenOnly) params.tokenOnly = '1';
 
     if (widget.idp) params.idp = widget.idp;
     if (widget.headerVariant) params.headerVariant = widget.headerVariant;
@@ -385,6 +420,11 @@ export class SsContainerInline {
   private iframe = () => this.el.shadowRoot?.getElementById('ss-container-iframe') as HTMLIFrameElement | null;
 
   private reloadIframe = () => {
+    // A reload Forms runs itself would carry no token.
+    if (this.tokenOnly) {
+      void this.loadWithToken();
+      return;
+    }
     this.postToFrame('forms', 'reload');
   };
 
@@ -402,14 +442,25 @@ export class SsContainerInline {
       // No frame window to navigate: refuse rather than write the token into src.
       if (iframe.contentWindow == null) return false;
       // The token goes in the fragment, which is never sent to the server. Forms strips it on read.
-      iframe.contentWindow.location.replace(`${url}#t=${encodeURIComponent(this.token)}`);
+      iframe.contentWindow.location.replace(this.withTokenFragment(url, this.token));
       return true;
     }
+    // Token mode never loads Forms without a token: Forms would sign in from the cookie.
+    if (this.tokenOnly) return false;
     iframe.src = url;
     return true;
   }
 
+  // Only token mode replaces a path's own #part; auto appends #t= after it.
+  private withTokenFragment(url: string, token: string): string {
+    if (!this.tokenOnly) return `${url}#t=${encodeURIComponent(token)}`;
+    const target = new URL(url);
+    target.hash = `t=${encodeURIComponent(token)}`;
+    return target.toString();
+  }
+
   private navigateTo = async () => {
+    if (this.tokenOnly) return this.loadWithToken();
     // Only carry a token forward once the cookie-free fallback is active; refresh it first so a
     // navigation late in a session doesn't reuse a stale one. In the normal (cookie) path this
     // leaves the token null, so navigation never introduces a token.
@@ -423,6 +474,7 @@ export class SsContainerInline {
   // the session Forms built from our tokens lives in the Forms tab's sessionStorage and would
   // otherwise outlast the host's own sign-out.
   private clearToken = (): Promise<void> => {
+    if (this.tokenOnly) return this.clearTokenOnly();
     this.clearing ??= this.runClear().finally(() => {
       this.clearing = null;
     });
@@ -537,18 +589,27 @@ export class SsContainerInline {
   // The user signed out inside Forms or DigiSign, which already dropped its session. Stop renewing
   // and hand out no more tokens (a later token ask is refused until the cookie wall starts a new
   // sign-in), and leave the frame where it is: a reload would sign the user straight back in.
-  private handleSignedOut(): void {
+  private handleSignedOut(app: FrameApp): void {
     if (!this.tokenMode) return;
     this.endTokenSession();
     this.adoptionBlocked = true;
-    this.authError.emit({ reason: 'signed-out' });
+    const signedOut = () => this.authError.emit({ reason: 'signed-out' });
+    // What loads next is the host's call. DigiSign drops only its own session, not the Forms one.
+    if (this.tokenOnly && app === 'digisign') {
+      // Tell the host only after Forms drops it: closing the widget sooner cancels that load.
+      void this.dropFormsSession().then(signedOut);
+      return;
+    }
+    if (this.tokenOnly) void this.swapFrame();
+    signedOut();
   }
 
   // Enter token mode for a session the frame already has, rather than one we just started. Only
   // with a getToken (browsers whose cookie sign-in works never get a token) and not right after
   // an in-frame sign-out. Returns whether token mode is now on.
   private adoptTokenSession(): boolean {
-    if (readGetToken() == null || this.adoptionBlocked) return false;
+    // Token mode starts every session itself, so a frame claiming one is an old page.
+    if (this.tokenOnly || readGetToken() == null || this.adoptionBlocked) return false;
     this.tokenMode = true;
     return true;
   }
@@ -581,7 +642,9 @@ export class SsContainerInline {
   // from the origin of the app its status prefix names, so DigiSign cannot start the Forms fallback.
   private handleMessage = (event: MessageEvent) => {
     const frameWindow = this.iframe()?.contentWindow;
-    if (frameWindow == null || event.source !== frameWindow) return;
+    if (frameWindow == null || event.source !== frameWindow || frameWindow === this.formsClearWindow) return;
+    // The frame is being swapped out, so its page is stale.
+    if (this.frameSwap != null) return;
     let data: FrameMessage;
     try {
       data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
@@ -595,6 +658,8 @@ export class SsContainerInline {
         ? 'digisign'
         : null;
     if (app == null || event.origin !== this.originOf(app)) return;
+    // While a token-mode clear waits, the old page may only answer the clear.
+    if (this.clearHandshake != null && data.status !== FORMS_TOKEN_CLEARED && data.status !== DIGISIGN_TOKEN_CLEARED) return;
     // The other app has its own session, so its next install answer is not a renewal of the last
     // app's session. Let that answer set a fresh baseline.
     if (app !== this.frameApp) this.lastInstalledExpiry = null;
@@ -608,7 +673,7 @@ export class SsContainerInline {
         break;
       case FORMS_SIGNED_OUT:
       case DIGISIGN_SIGNED_OUT:
-        this.handleSignedOut();
+        this.handleSignedOut(app);
         break;
       case DIGISIGN_AUTH_REQUIRED:
         void this.handleDigisignAuthRequired();
@@ -646,6 +711,7 @@ export class SsContainerInline {
   // with it in the #t= fragment. With no getToken, or when the token path already failed, tell the
   // host.
   private handleAuthFailed = async () => {
+    if (this.tokenOnly) return this.handleTokenOnlyAuthFailed();
     if (readGetToken() == null || this.tokenMode) {
       this.authError.emit({ reason: 'iframe-auth-failed' });
       return;
@@ -672,6 +738,134 @@ export class SsContainerInline {
     this.scheduleRenewal(this.decodeExpiry(this.token));
   };
 
+  // A new iframe drops the old window, so its late messages fail the event.source check.
+  private swapFrame(): Promise<void> {
+    this.frameUsed = false;
+    // A clear waiting on the old frame can get no answer from it now.
+    this.resolveClearWait?.(null);
+    this.frameSwap ??= new Promise(resolve => {
+      this.frameSwapped = resolve;
+      this.frameHidden = false;
+      this.frameKey++;
+    });
+    return this.frameSwap;
+  }
+
+  componentDidRender() {
+    this.frameSwapped?.();
+    this.frameSwapped = null;
+    this.frameSwap = null;
+  }
+
+  // hostAction is false only for our own reload after forms-auth-failed. Never rejects.
+  private loadWithToken = (hostAction = true, dropFormsSession = false): Promise<void> => {
+    // An authError listener can start a newer load before this call returns; that one must stay latest.
+    const id = ++this.loadCount;
+    const load = this.runLoadWithToken(hostAction, dropFormsSession);
+    if (id === this.loadCount) this.latestLoad = load;
+    return load;
+  };
+
+  private runLoadWithToken = async (hostAction: boolean, dropFormsSession: boolean): Promise<void> => {
+    const generation = this.endTokenSession();
+    if (hostAction) this.lastAutoReloadAt = null;
+    // A URL that differs only in its fragment would not reload Forms.
+    if (this.frameUsed) void this.swapFrame();
+    await this.fetchHostToken();
+    if (generation !== this.sessionGeneration) return;
+    if (this.token == null || this.token === '') {
+      this.failClosed();
+      const closed = this.sessionGeneration;
+      // A host awaiting clearToken() must never see the old page.
+      if (this.frameSwap != null) await this.frameSwap;
+      // No #t= will replace the session Forms may still hold in this tab.
+      if (dropFormsSession && closed === this.sessionGeneration) await this.dropFormsSession();
+      return;
+    }
+    if (this.frameSwap != null) await this.frameSwap;
+    if (generation !== this.sessionGeneration) return;
+    this.tokenMode = true;
+    let loaded = false;
+    try {
+      loaded = this.loadFrame();
+    } catch (error) {
+      return this.failClosed(error);
+    }
+    if (!loaded) return this.failClosed();
+    this.frameUsed = true;
+    this.scheduleRenewal(this.decodeExpiry(this.token));
+  };
+
+  private failClosed(error?: unknown): void {
+    this.endTokenSession();
+    if (this.frameUsed) void this.swapFrame();
+    this.authError.emit(error === undefined ? { reason: 'iframe-auth-failed' } : { reason: 'iframe-auth-failed', error });
+  }
+
+  // Load Forms hidden with #forms-clear=1 so it drops its stored session, then blank the frame again.
+  private async dropFormsSession(): Promise<void> {
+    const generation = this.sessionGeneration;
+    const iframe = this.iframe();
+    const url = this.getUrl(true);
+    if (iframe?.contentWindow == null || url === '') return;
+    this.frameHidden = true;
+    this.frameUsed = true;
+    this.formsClearWindow = iframe.contentWindow;
+    const loaded = this.waitForFrameLoad(iframe);
+    iframe.contentWindow.location.replace(url);
+    await loaded;
+    this.formsClearWindow = null;
+    if (generation === this.sessionGeneration) await this.swapFrame();
+  }
+
+  private handleTokenOnlyAuthFailed(): void {
+    if (this.lastAutoReloadAt != null && Date.now() - this.lastAutoReloadAt < AUTO_RELOAD_WINDOW_MS) {
+      this.failClosed();
+      return;
+    }
+    this.lastAutoReloadAt = Date.now();
+    void this.loadWithToken(false);
+  }
+
+  // The host has already switched, so getToken returns the new user's token or null.
+  private clearTokenOnly = async (): Promise<void> => {
+    await this.runClearTokenOnly();
+    await this.latestLoad;
+  };
+
+  private runClearTokenOnly = async (): Promise<void> => {
+    // Drops pending token work even when joining a running handshake.
+    const generation = this.endTokenSession();
+    let formsCleared = true;
+    if (this.frameUsed) {
+      this.frameHidden = true;
+      this.clearHandshake ??= this.askFrameToClear().finally(() => {
+        this.clearHandshake = null;
+      });
+      // A new #t= replaces any session Forms kept; with no next user, Forms must drop it.
+      formsCleared = (await this.clearHandshake) === 'forms';
+      if (generation !== this.sessionGeneration) return;
+    }
+    await this.loadWithToken(true, !formsCleared);
+  };
+
+  componentWillLoad() {
+    this.tokenOnly = readAuthModeAtLoad() === 'token';
+  }
+
+  private startTokenOnly = (): void => {
+    if (this.tokenOnly) return;
+    this.tokenOnly = true;
+    // The frame may hold a cookie page.
+    this.frameUsed = true;
+    if (this.hasLoaded) void this.loadWithToken();
+  };
+
+  componentDidLoad() {
+    this.hasLoaded = true;
+    if (this.tokenOnly) void this.loadWithToken();
+  }
+
   connectedCallback() {
     const { widget } = window.skyslope ?? {};
     widget?.registerReload(this.reloadIframe);
@@ -680,13 +874,23 @@ export class SsContainerInline {
     widget?.registerClearToken(this.clearToken);
     window.addEventListener('message', this.handleMessage);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    this.stopTokenModeListener = onTokenModeStart(this.startTokenOnly);
+    if (!this.hasLoaded) return;
+    // A reattached frame lost its page when it left the document.
+    if (this.tokenOnly) void this.loadWithToken();
+    // The page moved to token mode while this was detached; its frame still has the cookie src.
+    else if (readAuthModeAtLoad() === 'token') this.startTokenOnly();
   }
 
   disconnectedCallback() {
     window.removeEventListener('message', this.handleMessage);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    this.stopTokenModeListener?.();
+    this.stopTokenModeListener = null;
     // Stops renewals, and token work still waiting on the host.
     this.endTokenSession();
+    this.frameHidden = false;
+    if (this.tokenOnly) this.resolveClearWait?.(null);
     // this is not actually needed, but I think makes more sense to reinitialize the globalScript stuff if this component isn't alive
     reinitializeGlobalScript();
   }
@@ -694,7 +898,15 @@ export class SsContainerInline {
   render() {
     return (
       <Host>
-        <iframe id="ss-container-iframe" frameborder="0" allowfullScreen title="SkySlope Forms" src={this.getUrl()} style={{ backgroundColor: '#f4f8fc' }} />
+        <iframe
+          key={this.frameKey}
+          id="ss-container-iframe"
+          frameborder="0"
+          allowfullScreen
+          title="SkySlope Forms"
+          src={this.tokenOnly ? undefined : this.getUrl()}
+          style={this.frameHidden ? { backgroundColor: '#f4f8fc', visibility: 'hidden' } : { backgroundColor: '#f4f8fc' }}
+        />
       </Host>
     );
   }
