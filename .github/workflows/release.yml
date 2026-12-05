@@ -32,13 +32,13 @@ jobs:
           permission-contents: write  # push the release commit and tag, create the GitHub release
 
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # semantic-release pushes with the app token; keep the checkout token out of git config
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           # @semantic-release/npm 13 requires Node >= 22.14
           node-version: '24'
