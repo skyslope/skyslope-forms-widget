@@ -118,4 +118,51 @@ describe('ss-icon-button ripple', () => {
 
     expect(button.querySelector('.ripple')).toBeNull();
   });
+
+  it('places the pointer ripple in local pixels when a host scales the button', async () => {
+    const page = await newSpecPage({
+      components: [SsIconButton],
+      html: '<ss-icon-button></ss-icon-button>',
+    });
+    const button = page.root.shadowRoot.querySelector('button');
+    Object.defineProperties(button, {
+      offsetWidth: { value: 36 },
+      offsetHeight: { value: 28 },
+      clientWidth: { value: 32 },
+      clientHeight: { value: 24 },
+      clientLeft: { value: 2 },
+      clientTop: { value: 2 },
+    });
+    // transform: scale(2) on an ancestor doubles the rendered rect.
+    jest.spyOn(button, 'getBoundingClientRect').mockReturnValue({
+      x: 100, y: 50, left: 100, top: 50, right: 172, bottom: 106,
+      width: 72, height: 56, toJSON: () => ({}),
+    });
+
+    // The visual centre of the button: 100 + 72/2, 50 + 56/2.
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: 136, clientY: 78 }));
+
+    const ripple = button.querySelector<HTMLElement>('.ripple');
+    expect(ripple.style.width).toBe('32px');
+    expect(ripple.style.left).toBe('0px');
+    expect(ripple.style.top).toBe('-4px');
+  });
+
+  it('removes the ripple after a timeout when animationend never fires', async () => {
+    const page = await newSpecPage({
+      components: [SsIconButton],
+      html: '<ss-icon-button></ss-icon-button>',
+    });
+    const button = page.root.shadowRoot.querySelector('button');
+    jest.useFakeTimers();
+    try {
+      button.click();
+      expect(button.querySelector('.ripple')).not.toBeNull();
+      jest.advanceTimersByTime(1000);
+
+      expect(button.querySelector('.ripple')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
