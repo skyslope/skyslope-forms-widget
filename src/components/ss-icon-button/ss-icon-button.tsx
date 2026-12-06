@@ -12,8 +12,8 @@ const createRipple = (event: MouseEvent) => {
   // getBoundingClientRect and clientX/Y are viewport pixels. Divide by the rendered scale so a
   // host transform or zoom doesn't shift the ripple, and subtract the border.
   const rect = button.getBoundingClientRect();
-  const scaleX = button.offsetWidth ? rect.width / button.offsetWidth : 1;
-  const scaleY = button.offsetHeight ? rect.height / button.offsetHeight : 1;
+  const scaleX = button.offsetWidth > 0 && rect.width > 0 ? rect.width / button.offsetWidth : 1;
+  const scaleY = button.offsetHeight > 0 && rect.height > 0 ? rect.height / button.offsetHeight : 1;
   const diameter = Math.max(button.clientWidth, button.clientHeight);
   const radius = diameter / 2;
 
