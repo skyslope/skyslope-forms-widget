@@ -51,7 +51,7 @@
   },
   "license": "MIT",
   "overrides": {
-    "tar-fs": "^2.1.4",
+    "tar-fs@^2": "^2.1.4",
     "puppeteer-core": {
       "ws": "^8.21.0"
     }
