@@ -51,14 +51,25 @@ export interface SkyslopeConfig {
    * When provided, the widget passes the token to the embedded Forms app (in the iframe URL
    * fragment for the first sign-in, by postMessage for renewals and for DigiSign) so it can
    * authenticate without third-party cookies. This is what lets the widget work in Safari (and
-   * other cookie-blocking browsers). Called only on the token path: after Forms reports its cookie
-   * sign-in failed, or when the frame is already signed in from a widget token (after a host reload
-   * or remount). May be sync or async. Returning null on the first sign-in raises authError on
-   * the container; during a renewal it is retried once before authError. Passing null
-   * here is the same as leaving getToken out.
+   * other cookie-blocking browsers). With authMode 'token' it is called on every load. Otherwise it
+   * is called only after Forms reports its cookie sign-in failed, or when the frame is already
+   * signed in from a widget token (after a host reload or remount). May be sync or async.
+   * Returning null on the first sign-in raises authError on the container; during a renewal it is
+   * retried once before authError. Passing null here is the same as leaving getToken out.
    */
   getToken?: GetTokenCallback | null;
+  /**
+   * 'auto' (default) signs Forms in from the SkySlope cookie and calls getToken only when that
+   * fails. 'token' signs in only with getToken's tokens, never the cookie; the frame stays blank
+   * until getToken returns one. Needs Forms and DigiSign deployed on the auth-js release with
+   * credentialSource before this widget. Lasts until the page reloads; a call that leaves it out
+   * keeps it. Any later call can switch to 'token'; 'auto' after 'token' is ignored with a
+   * warning. An unknown value logs an error and counts as 'token' when getToken is set, else 'auto'.
+   */
+  authMode?: WidgetAuthMode | null;
 }
+
+export type WidgetAuthMode = 'token' | 'auto';
 
 export type WidgetHideableElement = 'breadcrumb' | 'add-forms';
 

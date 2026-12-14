@@ -1,3 +1,10 @@
+# [1.6.0](https://github.com/skyslope/skyslope-forms-widget/compare/v1.5.0...v1.6.0) (2026-12-05)
+
+
+### Features
+
+* AP-4391 authMode so hosts can sign Forms in only with their tokens ([#54](https://github.com/skyslope/skyslope-forms-widget/issues/54)) ([28ba9b4](https://github.com/skyslope/skyslope-forms-widget/commit/28ba9b4e70bf8589a944319378b23fcc0054efe9))
+
 # [1.5.0](https://github.com/skyslope/skyslope-forms-widget/compare/v1.4.0...v1.5.0) (2026-11-12)
 
 
