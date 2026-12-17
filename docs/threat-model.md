@@ -79,7 +79,7 @@ The principal boundaries are executable distribution into the host origin; host-
 
 **Path and impact:** A malicious widget artifact runs as JavaScript in every integrating host page, before any iframe isolation helps. It can read host-origin data accessible to page scripts, alter login/signing presentation, replace the iframe, or exfiltrate host information. The README's default `latest` CDN integration can introduce new executable code without a host version change. This does not mean the legitimate widget currently reads host credentials or that it can directly read a cross-origin Forms document.
 
-**Controls/evidence:** npm consumers can pin a package/lockfile; CDN documentation offers versioned examples; release uses `npm ci` and a production build. See `readme.md:Installation with CDN`, `package.json`, `package-lock.json`, `release.config.js`, and `.github/workflows/release.yml`. `CODEOWNERS` assigns `.github/` and `CODEOWNERS` itself to `@skyslope/devops` alone, and the organization ruleset requires code-owner review for pull requests into `main`, so workflow changes reach `main` only with DevOps approval. This does not govern what a pull request's own workflow run executes before merge. Script examples have no integrity attribute; the release job has access to publishing authority and uses tag-referenced actions. Actual CDN publishing, permissions, and provenance are unknown.
+**Controls/evidence:** npm consumers can pin a package/lockfile; CDN documentation offers versioned examples; release uses `npm ci` and a production build. See `readme.md:Installation with CDN`, `package.json`, `package-lock.json`, `release.config.js`, and `.github/workflows/release.yml`. `CODEOWNERS` assigns `.github/` and `CODEOWNERS` itself to `@skyslope/devops` alone, and the organization ruleset requires code-owner review for pull requests into `main`, so workflow changes reach `main` only with DevOps approval. This does not govern what a pull request's own workflow run executes before merge. Script examples have no integrity attribute; the release job has access to publishing authority and pins its external actions to immutable commit SHAs. Actual CDN publishing, permissions, and provenance are unknown.
 
 **Mitigation:** Prefer immutable vetted versions and verify the complete lazy-loaded artifact set, not only the initial loader. Apply appropriate integrity/provenance controls, restrictive host CSP, protected publishing/release approvals, and narrowly scoped short-lived publishing credentials where supported. Document update/rollback responsibilities and verify CDN version paths against real artifacts through an authorized release review.
 
@@ -204,7 +204,9 @@ pushes the release commit and tag with a short-lived installation token minted
 from the latter. The workflow's own token is read-only. The CodeQL job is not
 in that environment and has no write access to repository contents, so it
 cannot publish the package or push to `main`. Its token can upload code
-scanning results. The runner
-pod has no Docker or privilege, but it shares nodes with other CI jobs that
-still run privileged Docker. devops-deployments documents that accepted risk
+scanning results. Release, CodeQL, and `commitlint` pin their external
+actions to immutable commit SHAs (matching upstream release tags) and
+disable Git credential persistence at checkout.
+The runner pod has no Docker or privilege, but it shares nodes with CI jobs
+that run privileged Docker. devops-deployments documents that accepted risk
 in `devops/actions-runners-ci/README.md`.
