@@ -49,5 +49,11 @@
     "puppeteer": "^19.5.2",
     "semantic-release": "^25.0.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "overrides": {
+    "tar-fs@^2": "^2.1.4",
+    "puppeteer-core@^19": {
+      "ws": "^8.21.0"
+    }
+  }
 }
