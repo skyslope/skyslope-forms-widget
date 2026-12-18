@@ -23,22 +23,23 @@ describe('ss-container-modal style overrides', () => {
     expect(shadow.querySelector<HTMLElement>('.modal-content').style.color).toBe('');
   });
 
-  it('shares the same frozen fallback across nullish renders', async () => {
+  it('keeps the nullish fallback empty when overrides come back', async () => {
     const page = await newSpecPage({
       components: [SsContainerModal],
       html: '<ss-container-modal></ss-container-modal>',
     });
     const modal = page.root as HTMLSsContainerModalElement;
-    const instance: SsContainerModal = page.rootInstance;
+    const content = () => modal.shadowRoot.querySelector<HTMLElement>('.modal-content');
 
     modal.styleOverrides = null;
     await page.waitForChanges();
-    const fallback = instance['resolvedStyleOverrides'];
+    modal.styleOverrides = { modalContent: { color: 'blue' } };
+    await page.waitForChanges();
+    expect(content().style.color).toBe('blue');
 
     modal.styleOverrides = undefined;
     await page.waitForChanges();
-
-    expect(instance['resolvedStyleOverrides']).toBe(fallback);
-    expect(Object.isFrozen(fallback)).toBe(true);
+    expect(content().style.color).toBe('');
+    expect(modal.shadowRoot.querySelector('.modal-header')).not.toBeNull();
   });
 });

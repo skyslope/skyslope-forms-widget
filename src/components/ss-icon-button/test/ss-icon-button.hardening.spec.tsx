@@ -148,21 +148,40 @@ describe('ss-icon-button ripple', () => {
     expect(ripple.style.top).toBe('-4px');
   });
 
-  it('removes the ripple after a timeout when animationend never fires', async () => {
+  it('removes the ripple from the fallback timer when animationend never fires', async () => {
     const page = await newSpecPage({
       components: [SsIconButton],
       html: '<ss-icon-button></ss-icon-button>',
     });
     const button = page.root.shadowRoot.querySelector('button');
-    jest.useFakeTimers();
-    try {
-      button.click();
-      expect(button.querySelector('.ripple')).not.toBeNull();
-      jest.advanceTimersByTime(1000);
+    const setSpy = jest.spyOn(button.ownerDocument.defaultView, 'setTimeout');
 
-      expect(button.querySelector('.ripple')).toBeNull();
-    } finally {
-      jest.useRealTimers();
-    }
+    button.click();
+    expect(button.querySelector('.ripple')).not.toBeNull();
+    expect(setSpy).toHaveBeenCalledTimes(1);
+    // Run the scheduled fallback directly rather than waiting out its delay.
+    const [fallback] = setSpy.mock.calls[0];
+    (fallback as () => void)();
+
+    expect(button.querySelector('.ripple')).toBeNull();
+  });
+
+  it('clears the fallback timer once the animation removes the ripple', async () => {
+    const page = await newSpecPage({
+      components: [SsIconButton],
+      html: '<ss-icon-button></ss-icon-button>',
+    });
+    const button = page.root.shadowRoot.querySelector('button');
+    const view = button.ownerDocument.defaultView;
+    const setSpy = jest.spyOn(view, 'setTimeout');
+    const clearSpy = jest.spyOn(view, 'clearTimeout');
+
+    button.click();
+    expect(setSpy).toHaveBeenCalledTimes(1);
+    const timer = setSpy.mock.results[0].value;
+    button.querySelector('.ripple').dispatchEvent(new Event('animationend'));
+
+    expect(button.querySelector('.ripple')).toBeNull();
+    expect(clearSpy).toHaveBeenCalledWith(timer);
   });
 });

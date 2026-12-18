@@ -26,10 +26,20 @@ const createRipple = (event: MouseEvent) => {
   circle.style.top = `${y - radius}px`;
   circle.classList.add('ripple');
 
-  const remove = () => circle.remove();
+  // Schedule in the button's own window so the timer belongs to the same realm as the ripple, and
+  // clear it once the ripple is gone so rapid clicks don't pile up pending timers.
+  const view = button.ownerDocument.defaultView ?? window;
+  let fallback: number | undefined;
+  const remove = () => {
+    if (fallback !== undefined) {
+      view.clearTimeout(fallback);
+      fallback = undefined;
+    }
+    circle.remove();
+  };
   circle.addEventListener('animationend', remove, { once: true });
   circle.addEventListener('animationcancel', remove, { once: true });
-  setTimeout(remove, RIPPLE_FALLBACK_MS);
+  fallback = view.setTimeout(remove, RIPPLE_FALLBACK_MS);
 
   button.appendChild(circle);
 };
