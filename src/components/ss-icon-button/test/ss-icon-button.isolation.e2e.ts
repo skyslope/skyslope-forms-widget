@@ -48,7 +48,7 @@ describe('ss-icon-button ripple isolation (browser)', () => {
       const button = (id: string) => document.querySelector(id).shadowRoot.querySelector('button');
       const click = (id: string) => button(id).dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, detail: 1, clientX: 5, clientY: 5 }));
       const count = (id: string) => document.querySelector(id).shadowRoot.querySelectorAll('.ripple').length;
-      const afterA = { a: count('#a'), b: count('#b') };
+      const initial = { a: count('#a'), b: count('#b') };
       click('#a');
       const afterClickA = { a: count('#a'), b: count('#b') };
       const rippleA = document.querySelector('#a').shadowRoot.querySelector('.ripple');
@@ -58,7 +58,7 @@ describe('ss-icon-button ripple isolation (browser)', () => {
       click('#a');
       const afterRepeatA = { a: count('#a'), b: count('#b') };
       return {
-        afterA,
+        initial,
         afterClickA,
         afterClickB,
         afterRepeatA,
@@ -66,7 +66,7 @@ describe('ss-icon-button ripple isolation (browser)', () => {
       };
     });
 
-    expect(counts.afterA).toEqual({ a: 0, b: 0 });
+    expect(counts.initial).toEqual({ a: 0, b: 0 });
     expect(counts.afterClickA).toEqual({ a: 1, b: 0 });
     expect(counts.afterClickB).toEqual({ a: 1, b: 1, aKept: true });
     expect(counts.afterRepeatA).toEqual({ a: 1, b: 1 });

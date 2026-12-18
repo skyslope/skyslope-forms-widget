@@ -13,8 +13,8 @@ const createRipple = (event: MouseEvent) => {
   const circle = button.ownerDocument.createElement('span');
   // The ripple is sized and placed in the button's own CSS pixels (its padding box), while
   // getBoundingClientRect and clientX/Y are viewport pixels. Divide by the rendered scale so a
-  // host's positive, axis-aligned scale() or zoom doesn't shift the ripple, and subtract the border.
-  // Mirrored or rotated hosts aren't handled.
+  // host's positive, axis-aligned transform: scale() doesn't shift the ripple, and subtract the border.
+  // CSS zoom and mirrored or rotated hosts aren't handled.
   const rect = button.getBoundingClientRect();
   const scaleX = button.offsetWidth > 0 && rect.width > 0 ? rect.width / button.offsetWidth : 1;
   const scaleY = button.offsetHeight > 0 && rect.height > 0 ? rect.height / button.offsetHeight : 1;
