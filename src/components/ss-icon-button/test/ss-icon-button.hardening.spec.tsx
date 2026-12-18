@@ -184,4 +184,23 @@ describe('ss-icon-button ripple', () => {
     expect(button.querySelector('.ripple')).toBeNull();
     expect(clearSpy).toHaveBeenCalledWith(timer);
   });
+
+  it('clears the fallback timer of a ripple that a new click replaces', async () => {
+    const page = await newSpecPage({
+      components: [SsIconButton],
+      html: '<ss-icon-button></ss-icon-button>',
+    });
+    const button = page.root.shadowRoot.querySelector('button');
+    const view = button.ownerDocument.defaultView;
+    const setSpy = jest.spyOn(view, 'setTimeout');
+    const clearSpy = jest.spyOn(view, 'clearTimeout');
+
+    button.click();
+    const firstTimer = setSpy.mock.results[0].value;
+    button.click();
+
+    expect(clearSpy).toHaveBeenCalledWith(firstTimer);
+    expect(clearSpy).not.toHaveBeenCalledWith(setSpy.mock.results[1].value);
+    expect(button.querySelectorAll('.ripple')).toHaveLength(1);
+  });
 });

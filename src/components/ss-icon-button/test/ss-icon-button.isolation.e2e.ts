@@ -20,6 +20,20 @@ const countRipples = () => {
   };
 };
 
+type RippleWatch = { rippleWatch: { a: Element[]; b: Element[] } };
+
+// Runs in the page: records every ripple added to each widget's button, before any click.
+const watchRipples = () => {
+  const seen = { a: [] as Element[], b: [] as Element[] };
+  (window as unknown as RippleWatch).rippleWatch = seen;
+  for (const id of ['a', 'b'] as const) {
+    const button = document.getElementById(id).shadowRoot.querySelector('button');
+    new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => {
+      if (node instanceof Element && node.classList.contains('ripple')) seen[id].push(node);
+    }))).observe(button, { childList: true });
+  }
+};
+
 describe('ss-icon-button ripple isolation (browser)', () => {
   it('keeps each ripple inside the clicked widget instance', async () => {
     const page = await newE2EPage();
@@ -59,20 +73,28 @@ describe('ss-icon-button ripple isolation (browser)', () => {
     expect(counts.hostRipple).toBe(true);
   });
 
-  it('removes a real mouse-click ripple after its animation and leaves the host page alone', async () => {
+  it('cleans up the exact ripple a real mouse click adds and leaves the host page alone', async () => {
     const page = await newE2EPage();
     await page.setContent(`
       <span class="ripple" id="host-ripple"></span>
       <ss-icon-button id="a">A</ss-icon-button>
       <ss-icon-button id="b">B</ss-icon-button>
     `);
+    await page.evaluate(watchRipples);
 
     const button = await page.find('#a >>> button');
     await button.click();
-    expect(await page.evaluate(countRipples)).toEqual({ a: 1, b: 0, host: 1 });
+    // Waits for the observed ripple itself, so a fast animation can't hide a missing one.
+    await page.waitForFunction(() => {
+      const seen = (window as unknown as RippleWatch).rippleWatch;
+      return seen.a.length === 1 && !seen.a[0].isConnected;
+    }, { timeout: 3000 });
 
-    // The animation is 600ms and the fallback 1000ms; either way the ripple is gone after this.
-    await page.waitForFunction(() => document.querySelector('#a').shadowRoot.querySelectorAll('.ripple').length === 0, { timeout: 2000 });
+    const result = await page.evaluate(() => {
+      const seen = (window as unknown as RippleWatch).rippleWatch;
+      return { a: seen.a.length, b: seen.b.length, host: document.getElementById('host-ripple')?.isConnected ?? false };
+    });
+    expect(result).toEqual({ a: 1, b: 0, host: true });
     expect(await page.evaluate(countRipples)).toEqual({ a: 0, b: 0, host: 1 });
   });
 
@@ -83,13 +105,16 @@ describe('ss-icon-button ripple isolation (browser)', () => {
       <ss-icon-button id="a">A</ss-icon-button>
       <ss-icon-button id="b">B</ss-icon-button>
     `);
+    await page.evaluate(watchRipples);
 
     const before = await screenshot(page, shotPath(`ripple-before.png`));
     const button = await page.find('#a >>> button');
     await button.click();
-    await page.waitForTimeout(150);
     await screenshot(page, shotPath(`ripple-mid.png`));
-    await page.waitForFunction(() => document.querySelector('#a').shadowRoot.querySelectorAll('.ripple').length === 0, { timeout: 2000 });
+    await page.waitForFunction(() => {
+      const seen = (window as unknown as RippleWatch).rippleWatch;
+      return seen.a.length === 1 && !seen.a[0].isConnected;
+    }, { timeout: 3000 });
     // Let the hover/focus state settle the same way as before the click.
     await page.mouse.move(199, 79);
     await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());

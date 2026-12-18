@@ -20,6 +20,9 @@ const setOverrides = async (page: E2EPage, overrides: Overrides, selector = 'ss-
     (el as { roundedEdges: boolean }).roundedEdges = false;
   });
   await page.waitForChanges();
+  const roundedBefore = await page.$eval(selector, (el: HTMLElement) =>
+    el.shadowRoot.querySelector('.modal-content').classList.contains('rounded-edges'));
+  expect(roundedBefore).toBe(false);
   await page.$eval(selector, (el: HTMLSsContainerModalElement, value: Overrides) => {
     el.styleOverrides = value;
     (el as { roundedEdges: boolean }).roundedEdges = true;
@@ -46,11 +49,29 @@ const modalStyles = (page: E2EPage) => page.$eval('ss-container-modal', (el: HTM
   };
 });
 
+// Stencil catches render exceptions and reports them with console.error, so collect those too.
+const trackErrors = (page: E2EPage) => {
+  const errors: string[] = [];
+  const pending: Promise<void>[] = [];
+  page.on('pageerror', (error: Error) => errors.push(error.message));
+  page.on('console', message => {
+    if (message.type() !== 'error') return;
+    const [first] = message.args();
+    const text = first === undefined ? Promise.resolve(message.text())
+      : first.evaluate(value => (value instanceof Error ? value.message : String(value))).catch(() => message.text());
+    pending.push(text.then(value => { errors.push(value); }));
+  });
+  // Resolves once every console message so far has been read back from the page.
+  return async () => {
+    await Promise.all(pending);
+    return errors;
+  };
+};
+
 describe('ss-container-modal nullish style overrides (browser)', () => {
   it('renders exactly like the defaults when overrides are null or undefined', async () => {
     const page = await newE2EPage();
-    const errors: string[] = [];
-    page.on('pageerror', (error: Error) => errors.push(error.message));
+    const readErrors = trackErrors(page);
     await page.setViewport({ width: 480, height: 320 });
     await page.setContent('<ss-container-modal></ss-container-modal>');
 
@@ -64,13 +85,12 @@ describe('ss-container-modal nullish style overrides (browser)', () => {
       expect(Buffer.compare(Buffer.from(shot), Buffer.from(defaultShot))).toBe(0);
     }
 
-    expect(errors).toEqual([]);
+    expect(await readErrors()).toEqual([]);
   });
 
   it('applies object overrides after a nullish render and drops them again', async () => {
     const page = await newE2EPage();
-    const errors: string[] = [];
-    page.on('pageerror', (error: Error) => errors.push(error.message));
+    const readErrors = trackErrors(page);
     await page.setViewport({ width: 480, height: 320 });
     await page.setContent('<ss-container-modal></ss-container-modal>');
     const defaults = await modalStyles(page);
@@ -87,13 +107,12 @@ describe('ss-container-modal nullish style overrides (browser)', () => {
 
     await setOverrides(page, undefined);
     expect(await modalStyles(page)).toEqual(defaults);
-    expect(errors).toEqual([]);
+    expect(await readErrors()).toEqual([]);
   });
 
   it('keeps two modal instances independent when only one gets nullish overrides', async () => {
     const page = await newE2EPage();
-    const errors: string[] = [];
-    page.on('pageerror', (error: Error) => errors.push(error.message));
+    const readErrors = trackErrors(page);
     await page.setContent(`
       <ss-container-modal id="one" show-overlay="false"></ss-container-modal>
       <ss-container-modal id="two" show-overlay="false"></ss-container-modal>
@@ -106,6 +125,8 @@ describe('ss-container-modal nullish style overrides (browser)', () => {
       getComputedStyle(document.querySelector(id).shadowRoot.querySelector('.modal-content')).backgroundColor));
     expect(backgrounds[1]).toBe('rgb(0, 128, 0)');
     expect(backgrounds[0]).not.toBe('rgb(0, 128, 0)');
-    expect(errors).toEqual([]);
+    // A second inline container always logs this existing warning; anything else is a failure.
+    const unexpected = (await readErrors()).filter(text => !text.startsWith('Reload Callback is already defined'));
+    expect(unexpected).toEqual([]);
   });
 });

@@ -3,14 +3,18 @@ import { Component, Host, h } from '@stencil/core';
 // Longer than the 600ms ripple animation; removes the ripple if animationend never fires.
 const RIPPLE_FALLBACK_MS = 1000;
 
+// Cleanup for each live ripple, so replacing one also clears its pending fallback timer.
+const rippleCleanups = new WeakMap<Element, () => void>();
+
 const createRipple = (event: MouseEvent) => {
   const button = event.currentTarget as HTMLButtonElement;
-  button.querySelectorAll('.ripple').forEach((ripple) => ripple.remove());
+  button.querySelectorAll('.ripple').forEach((ripple) => (rippleCleanups.get(ripple) ?? (() => ripple.remove()))());
 
   const circle = button.ownerDocument.createElement('span');
   // The ripple is sized and placed in the button's own CSS pixels (its padding box), while
   // getBoundingClientRect and clientX/Y are viewport pixels. Divide by the rendered scale so a
-  // host transform or zoom doesn't shift the ripple, and subtract the border.
+  // host's positive, axis-aligned scale() or zoom doesn't shift the ripple, and subtract the border.
+  // Mirrored or rotated hosts aren't handled.
   const rect = button.getBoundingClientRect();
   const scaleX = button.offsetWidth > 0 && rect.width > 0 ? rect.width / button.offsetWidth : 1;
   const scaleY = button.offsetHeight > 0 && rect.height > 0 ? rect.height / button.offsetHeight : 1;
@@ -35,8 +39,10 @@ const createRipple = (event: MouseEvent) => {
       view.clearTimeout(fallback);
       fallback = undefined;
     }
+    rippleCleanups.delete(circle);
     circle.remove();
   };
+  rippleCleanups.set(circle, remove);
   circle.addEventListener('animationend', remove, { once: true });
   circle.addEventListener('animationcancel', remove, { once: true });
   fallback = view.setTimeout(remove, RIPPLE_FALLBACK_MS);
