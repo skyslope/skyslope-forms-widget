@@ -1,5 +1,7 @@
 import {Component, Host, h, Prop, Fragment, Event, EventEmitter} from '@stencil/core';
 
+const EMPTY_OVERRIDES: NonNullable<SsContainerModal['styleOverrides']> = Object.freeze({});
+
 const CloseSvg = () => <svg xmlns='http://www.w3.org/2000/svg' height='24' viewBox='0 96 960 960' width='24'>
   <path
     d='M256 842.153 213.847 800l224-224-224-224L256 309.847l224 224 224-224L746.153 352l-224 224 224 224L704 842.153l-224-224-224 224Z'/>
@@ -90,15 +92,20 @@ export class SsContainerModal {
     window.skyslope.widget.reload();
   }
 
+  private get resolvedStyleOverrides() {
+    return this.styleOverrides ?? EMPTY_OVERRIDES;
+  }
+
   render() {
+    const overrides = this.resolvedStyleOverrides;
     return (
       <Host>
         {this.open ? <Fragment>
-          {this.showOverlay && <div class={'modal-overlay'} style={this.styleOverrides.modalOverlay}></div>}
-          <div class={'modal-wrapper'} style={this.styleOverrides.modalWrapper}>
+          {this.showOverlay && <div class={'modal-overlay'} style={overrides.modalOverlay}></div>}
+          <div class={'modal-wrapper'} style={overrides.modalWrapper}>
             <div class={this.shouldConstrainMaxWidth ? 'max-width-container' : ''}
-                 style={this.styleOverrides.maxWidthContainer}>
-              {this.showHeaderButtons ? <div class={'modal-header'} style={this.styleOverrides.modalHeader}>
+                 style={overrides.maxWidthContainer}>
+              {this.showHeaderButtons ? <div class={'modal-header'} style={overrides.modalHeader}>
                 <slot></slot>
                 {/*user could add their own buttons if they wanted to*/}
                 {this.isRefreshButtonEnabled && <ss-icon-button onClick={this.refreshClickedHandler}>
@@ -109,7 +116,7 @@ export class SsContainerModal {
                 </ss-icon-button>
               </div> : null}
               <div class={`modal-content ${this.roundedEdges ? 'rounded-edges' : ''}`}
-                   style={this.styleOverrides.modalContent}>
+                   style={overrides.modalContent}>
                 <ss-container-inline></ss-container-inline>
               </div>
             </div>
