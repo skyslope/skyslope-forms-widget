@@ -40,6 +40,11 @@ describe('ss-container-inline embed controls (AP-4147)', () => {
     expect(url.searchParams.get('hide')).toBe('send-for-signatures,more,print');
   });
 
+  it('sends the Bulk Fill desktop controls', () => {
+    const url = frameUrlFor({ openInline: true, hide: ['zoom', 'forms-panel'] });
+    expect(url.searchParams.get('hide')).toBe('forms-panel,zoom');
+  });
+
   it('never hides the page picker, or the phone controls as a whole', () => {
     const url = frameUrlFor({ openInline: true, hide: ['page-chip' as any, 'bulk-fill-controls' as any, 'print'] });
     expect(url.searchParams.get('hide')).toBe('print');

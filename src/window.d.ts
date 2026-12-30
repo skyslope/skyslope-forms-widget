@@ -75,6 +75,8 @@ export type WidgetHideableElement =
   | 'breadcrumb'
   | 'add-forms'
   | 'forms-list'
+  | 'forms-panel'
+  | 'zoom'
   | 'primary'
   | 'send-for-signatures'
   | 'more'
