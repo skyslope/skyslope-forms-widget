@@ -71,7 +71,26 @@ export interface SkyslopeConfig {
 
 export type WidgetAuthMode = 'token' | 'auto';
 
-export type WidgetHideableElement = 'breadcrumb' | 'add-forms';
+export type WidgetHideableElement =
+  | 'breadcrumb'
+  | 'add-forms'
+  | 'forms-list'
+  | 'primary'
+  | 'send-for-signatures'
+  | 'more'
+  | 'import-data'
+  | 'save-as-template'
+  | 'email-single-pdf'
+  | 'email-zip'
+  | 'email-editable-pdf'
+  | 'download'
+  | 'download-editable-pdf'
+  | 'print'
+  | 'save-template'
+  | 'save-as-draft'
+  | 'save-and-share'
+  | 'duplicate-and-edit'
+  | 'save-and-exit';
 
 export type GetTokenCallback = () => string | null | Promise<string | null>;
 

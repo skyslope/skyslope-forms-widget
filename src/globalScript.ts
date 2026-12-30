@@ -72,7 +72,28 @@ function applyAuthMode(mode: WidgetAuthMode | null, requested: unknown): void {
 
 // Kept in step with WidgetHideableElement. Anything else a host passes is dropped, so only values
 // Forms knows reach its URL.
-const HIDEABLE_ELEMENTS: readonly WidgetHideableElement[] = ['breadcrumb', 'add-forms'];
+// The page picker is left out on purpose: Go to page always shows in a widget (AP-4372, AP-4395).
+const HIDEABLE_ELEMENTS: readonly WidgetHideableElement[] = [
+  'breadcrumb',
+  'add-forms',
+  'forms-list',
+  'primary',
+  'send-for-signatures',
+  'more',
+  'import-data',
+  'save-as-template',
+  'email-single-pdf',
+  'email-zip',
+  'email-editable-pdf',
+  'download',
+  'download-editable-pdf',
+  'print',
+  'save-template',
+  'save-as-draft',
+  'save-and-share',
+  'duplicate-and-edit',
+  'save-and-exit',
+];
 
 export class SkySlopeWidget {
   private _path: string;
