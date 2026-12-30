@@ -168,13 +168,29 @@ const init = () =>
   });
 ```
 
-| Option          | Value                           | Effect                                                                   |
-| --------------- | ------------------------------- | ------------------------------------------------------------------------ |
-| `hide`          | Array containing `'breadcrumb'` | Hides the breadcrumb (back link) in the Forms header.                    |
-| `hide`          | Array containing `'add-forms'`  | Hides the **Add Forms** button in the fill and template screens.         |
-| `logoClickable` | `false`                         | Shows the SkySlope Forms logo without its link to the Forms home screen. |
+| Option          | Value                                    | Effect                                                                      |
+| --------------- | ---------------------------------------- | --------------------------------------------------------------------------- |
+| `hide`          | Array containing `'breadcrumb'`          | Hides the breadcrumb (back link) in the Forms header.                       |
+| `hide`          | Array containing `'add-forms'`           | Hides the **Add Forms** button in the fill and template screens.            |
+| `hide`          | Array containing `'forms-list'`          | Phone fill screen: hides the button that opens the list of forms.           |
+| `hide`          | Array containing `'primary'`             | Phone fill screen: hides the main action, whichever one the screen shows.   |
+| `hide`          | Array containing `'send-for-signatures'` | Phone fill screen: hides the main action where it is sending for signature. |
+| `hide`          | Array containing `'more'`                | Phone fill screen: hides the **More** button and everything in it.          |
+| `logoClickable` | `false`                                  | Shows the SkySlope Forms logo without its link to the Forms home screen.    |
 
-Values of `hide` that are not in this table are ignored. The options last for the rest of the
+To hide single rows of the phone **More** menu, add any of these to `hide`: `'import-data'`,
+`'save-as-template'`, `'email-single-pdf'`, `'email-zip'`, `'email-editable-pdf'`, `'download'`,
+`'download-editable-pdf'`, `'print'`, `'save-template'`, `'save-as-draft'`, `'save-and-share'`,
+`'duplicate-and-edit'` and `'save-and-exit'`. On template screens, `'save-template'`,
+`'save-and-share'`, `'duplicate-and-edit'` and `'save-and-exit'` also hide the main action when it is
+that one.
+
+The phone values apply below 900px wide, and only once SkySlope has turned the new phone controls on
+for your users; until then they have no effect. The page picker and the SkySlope Forms logo can't be
+hidden. Hiding a control doesn't stop the user from doing the same thing elsewhere, so don't use it
+as a permission.
+
+Other values of `hide` are ignored. The options last for the rest of the
 session in the frame, including pages the user reaches from the one you opened.
 
 Next, you will need to add the following ss-container-inline web component to your HTML or JSX:
@@ -503,10 +519,9 @@ bubbles out of `ss-container-modal`, so you can listen on either element (in typ
   the user out of your app or close the widget.
 
 ```javascript
-document.querySelector('ss-container-modal')
-  .addEventListener('authError', event => {
-    console.warn('Forms widget auth failed:', event.detail.reason);
-  });
+document.querySelector('ss-container-modal').addEventListener('authError', event => {
+  console.warn('Forms widget auth failed:', event.detail.reason);
+});
 ```
 
 ## API for custom implementations
