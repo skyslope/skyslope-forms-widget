@@ -180,13 +180,13 @@ const init = () =>
 | `hide`          | Array containing `'more'`                | Phone fill screen: hides the **More** button and everything in it.          |
 | `logoClickable` | `false`                                  | Shows the SkySlope Forms logo without its link to the Forms home screen.    |
 
-To hide single actions, which are rows of the **More** menu on a phone and separate controls on
-desktop, add any of these to `hide`: `'import-data'`,
+To hide single actions, add any of these to `hide`: `'import-data'`,
 `'save-as-template'`, `'email-single-pdf'`, `'email-zip'`, `'email-editable-pdf'`, `'download'`,
 `'download-editable-pdf'`, `'print'`, `'save-template'`, `'save-as-draft'`, `'save-and-share'`,
-`'duplicate-and-edit'` and `'save-and-exit'`. On template screens, `'save-template'`,
-`'save-and-share'`, `'duplicate-and-edit'` and `'save-and-exit'` also hide the main action when it is
-that one.
+`'duplicate-and-edit'` and `'save-and-exit'`. On a phone they are rows of the **More** menu; on
+desktop they are buttons or menu rows. On template screens, `'save-template'`, `'save-and-share'` and
+`'duplicate-and-edit'` also hide the main action when it is that one. So does `'save-and-exit'`, on
+phones only.
 
 Phone means the frame is below 900px wide, and desktop means 900px and wider:
 
@@ -199,8 +199,9 @@ Apart from `'breadcrumb'` and `'add-forms'`, the phone values work only once Sky
 new phone controls on for your users, and the desktop values only once SkySlope has turned the new
 Bulk Fill on for them. Until then they have no effect.
 
-The page picker and the SkySlope Forms logo can't be hidden. Hiding a control doesn't stop the user
-from doing the same thing elsewhere, so don't use it as a permission.
+The page picker, the SkySlope Forms logo and **Close** in the simplified desktop header can't be
+hidden. Hiding a control doesn't stop the user from doing the same thing elsewhere, so don't use it as
+a permission.
 
 Other values of `hide` are ignored. The options last for the rest of the
 session in the frame, including pages the user reaches from the one you opened.
