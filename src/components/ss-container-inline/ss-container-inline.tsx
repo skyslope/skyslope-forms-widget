@@ -395,7 +395,8 @@ export class SsContainerInline {
       widgetTrack: JSON.stringify({
         widgetOrigin: window.location.origin,
         widgetSourceEvent: 'click',
-        widgetSourceUrl: widget.path,
+        // Tracking reaches servers and analytics, so leave out the path's query and fragment.
+        widgetSourceUrl: String(widget.path ?? '').split(/[?#]/, 1)[0],
       }),
     };
 
