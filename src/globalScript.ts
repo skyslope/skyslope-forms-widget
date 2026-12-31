@@ -77,6 +77,8 @@ const HIDEABLE_ELEMENTS: readonly WidgetHideableElement[] = [
   'breadcrumb',
   'add-forms',
   'forms-list',
+  'forms-panel',
+  'zoom',
   'primary',
   'send-for-signatures',
   'more',
