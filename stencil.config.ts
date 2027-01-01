@@ -19,6 +19,7 @@ if (process.argv) {
 export const config: Config = {
   namespace: 'skyslope-forms-widget',
   globalScript: 'src/globalScript.ts',
+  sourceMap: appEnv === AppEnvironment.DEVELOPMENT, // on by default; dist/ is published to the CDN
   devServer: {
     port: 5173,
     reloadStrategy: 'pageReload'
